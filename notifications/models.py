@@ -9,6 +9,8 @@ from django.utils.translation import gettext_lazy as _
 class NotificationType(models.TextChoices):
     COMMENT_REPLY = ('comment_reply', _('Comment Reply'))
     COMMENT_REACTION = ('comment_reaction', _('Comment Reaction'))
+    ARTICLE_REACTION = ('article_reaction', _('Article Reaction'))
+    ARTICLE_FAVORITE = ('article_favorite', _('Article Favorite'))
 
 
 class Notification(models.Model):
@@ -73,13 +75,21 @@ class Notification(models.Model):
 
     def get_notification_message(self):
         if self.notification_type == NotificationType.COMMENT_REPLY:
-            if self.actor and self.target:
+            if self.actor:
                 return _('%(actor)s 回复了你的评论') % {'actor': self.actor.nickname or self.actor.username}
             return _('有人回复了你的评论')
         elif self.notification_type == NotificationType.COMMENT_REACTION:
-            if self.actor and self.target:
+            if self.actor:
                 return _('%(actor)s 点赞了你的评论') % {'actor': self.actor.nickname or self.actor.username}
             return _('有人点赞了你的评论')
+        elif self.notification_type == NotificationType.ARTICLE_REACTION:
+            if self.actor:
+                return _('%(actor)s 点赞了你的文章') % {'actor': self.actor.nickname or self.actor.username}
+            return _('有人点赞了你的文章')
+        elif self.notification_type == NotificationType.ARTICLE_FAVORITE:
+            if self.actor:
+                return _('%(actor)s 收藏了你的文章') % {'actor': self.actor.nickname or self.actor.username}
+            return _('有人收藏了你的文章')
         return _('你有一条新通知')
 
     def get_target_url(self):

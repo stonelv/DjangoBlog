@@ -403,3 +403,78 @@ class BlogSettings(models.Model):
         super().save(*args, **kwargs)
         from djangoblog.utils import cache
         cache.clear()
+
+
+class ArticleReaction(models.Model):
+    """
+    文章的 Emoji 反应/点赞
+    """
+    REACTION_CHOICES = [
+        ('👍', 'thumbs_up'),
+        ('👎', 'thumbs_down'),
+        ('❤️', 'heart'),
+        ('😄', 'laugh'),
+        ('🎉', 'hooray'),
+        ('😕', 'confused'),
+        ('🚀', 'rocket'),
+        ('👀', 'eyes'),
+    ]
+
+    article = models.ForeignKey(
+        Article,
+        verbose_name=_('article'),
+        on_delete=models.CASCADE,
+        related_name='reactions'
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name=_('user'),
+        on_delete=models.CASCADE
+    )
+    reaction_type = models.CharField(
+        _('reaction type'),
+        max_length=10,
+        choices=REACTION_CHOICES
+    )
+    created_at = models.DateTimeField(_('created at'), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _('article reaction')
+        verbose_name_plural = _('article reactions')
+        unique_together = ['article', 'user', 'reaction_type']
+        indexes = [
+            models.Index(fields=['article', 'reaction_type'], name='idx_article_reaction'),
+        ]
+
+    def __str__(self):
+        return f'{self.user.username} - {self.reaction_type} on article {self.article.id}'
+
+
+class ArticleFavorite(models.Model):
+    """
+    文章收藏/书签
+    """
+    article = models.ForeignKey(
+        Article,
+        verbose_name=_('article'),
+        on_delete=models.CASCADE,
+        related_name='favorites'
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name=_('user'),
+        on_delete=models.CASCADE
+    )
+    created_at = models.DateTimeField(_('created at'), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _('article favorite')
+        verbose_name_plural = _('article favorites')
+        unique_together = ['article', 'user']
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', '-created_at']),
+        ]
+
+    def __str__(self):
+        return f'{self.user.username} favorited article {self.article.id}'
