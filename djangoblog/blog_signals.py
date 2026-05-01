@@ -14,7 +14,7 @@ from comments.models import Comment
 from comments.utils import send_comment_email
 from djangoblog.spider_notify import SpiderNotify
 from djangoblog.utils import cache, expire_view_cache, delete_sidebar_cache, delete_view_cache
-from djangoblog.utils import get_current_site, delete_article_detail_cache, get_article_detail_cache_key
+from djangoblog.utils import get_current_site, delete_article_detail_cache
 from oauth.models import OAuthUser
 
 logger = logging.getLogger(__name__)
@@ -112,10 +112,8 @@ def model_post_save_callback(
             delete_view_cache('article_comments', [str(instance.article.pk)])
             
             # 清理文章详情页静态化缓存（评论更新也会影响页面）
+            # delete_article_detail_cache 已经会删除所有变体（包括评论分页）
             delete_article_detail_cache(instance.article.id)
-            for page_num in range(1, 11):
-                variant_key = get_article_detail_cache_key(f"{instance.article.id}_cp_{page_num}")
-                cache.delete(variant_key)
             
             delete_sidebar_cache()
             cache.delete('seo_processor')
@@ -130,20 +128,9 @@ def model_post_save_callback(
             # 清理文章列表首页缓存
             cache.delete('index_1')
 
-            # 清理文章详情缓存（包括所有评论分页变体）
-            article_cache_key = f'article_comments_{instance.id}'
-            cache.delete(article_cache_key)
-            
             # 清理文章详情页静态化缓存
-            # 由于评论分页可能有多个变体，我们需要删除所有相关缓存
-            # 这里使用一个简单的方法：删除基础缓存和常见的分页变体
+            # delete_article_detail_cache 已经会删除所有变体（包括评论分页、相关缓存）
             delete_article_detail_cache(instance.id)
-            
-            # 额外删除可能的评论分页缓存变体
-            # 评论分页通常在1-10页之间，我们尝试删除这些变体
-            for page_num in range(1, 11):
-                variant_key = get_article_detail_cache_key(f"{instance.id}_cp_{page_num}")
-                cache.delete(variant_key)
 
             # 清理分类相关缓存
             if instance.category:
@@ -205,12 +192,8 @@ def article_post_delete_callback(sender, instance, **kwargs):
     logger.info(f"Article deleted, clearing cache for article id={instance.id}")
     
     # 清理文章详情页静态化缓存
+    # delete_article_detail_cache 已经会删除所有变体（包括评论分页、相关缓存）
     delete_article_detail_cache(instance.id)
-    
-    # 清理所有可能的评论分页缓存变体
-    for page_num in range(1, 11):
-        variant_key = get_article_detail_cache_key(f"{instance.id}_cp_{page_num}")
-        cache.delete(variant_key)
     
     # 清理文章列表首页缓存
     cache.delete('index_1')

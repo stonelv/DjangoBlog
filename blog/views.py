@@ -24,7 +24,8 @@ from djangoblog.utils import (
     get_blog_setting, 
     get_sha256,
     get_cached_article_detail,
-    set_article_detail_cache
+    set_article_detail_cache,
+    get_article_detail_cache_variant_from_request
 )
 from djangoblog.mixins import (
     SlugCachedMixin,
@@ -102,14 +103,6 @@ class ArticleDetailView(DetailView):
     pk_url_kwarg = 'article_id'
     context_object_name = "article"
 
-    def _get_cache_variant(self):
-        """
-        获取缓存变体键
-        用于处理不同的查询参数（如评论分页）
-        """
-        comment_page = self.request.GET.get('comment_page', '1')
-        return f"cp_{comment_page}"
-
     def _should_use_cache(self):
         """
         判断是否应该使用缓存
@@ -123,15 +116,15 @@ class ArticleDetailView(DetailView):
 
     def get(self, request, *args, **kwargs):
         """
-        重写get方法以支持缓存
+        重写get方法以支持缓存（使用统一的缓存键设计）
         """
         if not self._should_use_cache():
             return super().get(request, *args, **kwargs)
 
         article_id = kwargs.get('article_id')
-        cache_variant = self._get_cache_variant()
+        cache_variant = get_article_detail_cache_variant_from_request(self.request)
         
-        cached_html, is_hit = get_cached_article_detail(f"{article_id}_{cache_variant}")
+        cached_html, is_hit = get_cached_article_detail(article_id, cache_variant)
         
         if is_hit:
             return HttpResponse(cached_html)
@@ -140,8 +133,9 @@ class ArticleDetailView(DetailView):
         
         if response.status_code == 200:
             set_article_detail_cache(
-                f"{article_id}_{cache_variant}", 
-                response.content.decode('utf-8')
+                article_id, 
+                response.content.decode('utf-8'),
+                variant=cache_variant
             )
         
         return response

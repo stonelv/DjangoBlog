@@ -78,9 +78,10 @@ class Command(BaseCommand):
 
                 if response.status_code == 200:
                     set_article_detail_cache(
-                        f"{article.id}_cp_1",
+                        article.id,
                         response.content.decode('utf-8'),
-                        timeout
+                        variant="cp_1",
+                        timeout=timeout
                     )
                     status = self.style.SUCCESS('OK')
                     success_count += 1

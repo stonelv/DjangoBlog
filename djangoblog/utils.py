@@ -9,7 +9,6 @@ import string
 import uuid
 import hashlib
 import hmac
-from collections import defaultdict
 
 import bleach
 import markdown
@@ -303,12 +302,12 @@ class CacheStats:
 
     @staticmethod
     def _get_stats():
-        """从缓存中获取统计数据"""
+        """从缓存中获取统计数据（使用普通dict，兼容Redis/Memcached序列化）"""
         stats = cache.get(CacheKey.CACHE_STATS)
         if stats is None:
             stats = {
-                'hits': defaultdict(int),
-                'misses': defaultdict(int),
+                'hits': {},
+                'misses': {},
                 'total_hits': 0,
                 'total_misses': 0,
             }
@@ -323,7 +322,8 @@ class CacheStats:
     def record_hit(article_id):
         """记录一次缓存命中"""
         stats = CacheStats._get_stats()
-        stats['hits'][str(article_id)] += 1
+        article_key = str(article_id)
+        stats['hits'][article_key] = stats['hits'].get(article_key, 0) + 1
         stats['total_hits'] += 1
         CacheStats._save_stats(stats)
         logger.info(f'Cache HIT: article detail (id={article_id})')
@@ -332,7 +332,8 @@ class CacheStats:
     def record_miss(article_id):
         """记录一次缓存未命中"""
         stats = CacheStats._get_stats()
-        stats['misses'][str(article_id)] += 1
+        article_key = str(article_id)
+        stats['misses'][article_key] = stats['misses'].get(article_key, 0) + 1
         stats['total_misses'] += 1
         CacheStats._save_stats(stats)
         logger.info(f'Cache MISS: article detail (id={article_id})')
@@ -349,8 +350,8 @@ class CacheStats:
             'total_misses': stats['total_misses'],
             'total_requests': total,
             'hit_rate': round(hit_rate, 2),
-            'article_hits': dict(stats['hits']),
-            'article_misses': dict(stats['misses']),
+            'article_hits': stats['hits'].copy(),
+            'article_misses': stats['misses'].copy(),
         }
 
     @staticmethod
@@ -360,19 +361,67 @@ class CacheStats:
         logger.info('Cache stats reset')
 
 
-def get_article_detail_cache_key(article_id):
-    """生成文章详情页的缓存键"""
-    return CacheKey.ARTICLE_DETAIL_HTML.format(article_id=article_id)
+def get_article_detail_cache_key(article_id, variant=None):
+    """
+    生成文章详情页的缓存键（统一的缓存键设计）
+    
+    Args:
+        article_id: 文章ID
+        variant: 缓存变体标识（如评论分页 'cp_1'，None表示默认）
+    
+    Returns:
+        完整的缓存键字符串
+    """
+    base_key = CacheKey.ARTICLE_DETAIL_HTML.format(article_id=article_id)
+    if variant:
+        return f"{base_key}_{variant}"
+    return base_key
 
 
-def get_cached_article_detail(article_id):
+def get_article_detail_cache_variant_from_request(request):
+    """
+    从请求中提取缓存变体标识
+    
+    Args:
+        request: Django HttpRequest 对象
+    
+    Returns:
+        变体标识字符串（如 'cp_1'）或 None
+    """
+    comment_page = request.GET.get('comment_page', '1')
+    return f"cp_{comment_page}"
+
+
+def get_all_article_detail_cache_keys(article_id, max_comment_pages=10):
+    """
+    获取指定文章的所有可能的缓存键列表
+    
+    Args:
+        article_id: 文章ID
+        max_comment_pages: 最大评论分页数量
+    
+    Returns:
+        缓存键列表
+    """
+    keys = [get_article_detail_cache_key(article_id)]
+    for page_num in range(1, max_comment_pages + 1):
+        variant = f"cp_{page_num}"
+        keys.append(get_article_detail_cache_key(article_id, variant))
+    return keys
+
+
+def get_cached_article_detail(article_id, variant=None):
     """
     从缓存中获取文章详情页的HTML内容
+    
+    Args:
+        article_id: 文章ID
+        variant: 缓存变体标识
     
     Returns:
         (cached_html, is_hit): 缓存的HTML内容和是否命中
     """
-    cache_key = get_article_detail_cache_key(article_id)
+    cache_key = get_article_detail_cache_key(article_id, variant)
     cached_html = cache.get(cache_key)
     
     if cached_html is not None:
@@ -383,32 +432,36 @@ def get_cached_article_detail(article_id):
         return None, False
 
 
-def set_article_detail_cache(article_id, html_content, timeout=CacheTimeout.HOUR_24):
+def set_article_detail_cache(article_id, html_content, variant=None, timeout=CacheTimeout.HOUR_24):
     """
     将文章详情页的HTML内容缓存起来
     
     Args:
         article_id: 文章ID
         html_content: 要缓存的HTML内容
+        variant: 缓存变体标识
         timeout: 缓存超时时间（秒），默认24小时
     """
-    cache_key = get_article_detail_cache_key(article_id)
+    cache_key = get_article_detail_cache_key(article_id, variant)
     cache.set(cache_key, html_content, timeout)
-    logger.info(f'Cache SET: article detail (id={article_id}, timeout={timeout}s)')
+    if variant:
+        logger.info(f'Cache SET: article detail (id={article_id}, variant={variant}, timeout={timeout}s)')
+    else:
+        logger.info(f'Cache SET: article detail (id={article_id}, timeout={timeout}s)')
 
 
 def delete_article_detail_cache(article_id):
     """
-    删除指定文章的详情页缓存
+    删除指定文章的所有详情页缓存（包括所有变体）
     
     Args:
         article_id: 文章ID
     """
-    cache_key = get_article_detail_cache_key(article_id)
-    cache.delete(cache_key)
+    keys = get_all_article_detail_cache_keys(article_id)
+    for key in keys:
+        cache.delete(key)
     
     # 同时删除文章相关的其他缓存
-    from djangoblog.constants import CacheKey
     related_keys = [
         CacheKey.ARTICLE_COMMENTS.format(article_id=article_id),
         CacheKey.ARTICLE_NEXT.format(article_id=article_id),
@@ -418,4 +471,4 @@ def delete_article_detail_cache(article_id):
     for key in related_keys:
         cache.delete(key)
     
-    logger.info(f'Cache DELETED: article detail and related (id={article_id})')
+    logger.info(f'Cache DELETED: article detail and all variants (id={article_id})')
