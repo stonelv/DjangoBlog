@@ -359,6 +359,186 @@ class ReadingProgressTest(TestCase):
         self.assertEqual(response.status_code, 200)
 
 
+class TOCPolicyDisabledIntegrationTest(TestCase):
+    """测试 TOC_POLICY=disabled 时的完整行为"""
+
+    def setUp(self):
+        """设置测试环境"""
+        from django.test import Client
+        self.client = Client()
+        cache.clear()
+
+        self.user = BlogUser.objects.create_user(
+            username='testuser',
+            email='test@example.com',
+            password='testpassword'
+        )
+        self.category = Category.objects.create(name='Test Category')
+
+        self.blog_settings, _ = BlogSettings.objects.get_or_create(
+            id=1,
+            defaults={
+                'site_name': 'Test Blog',
+                'site_description': 'Test Description',
+            }
+        )
+
+    def tearDown(self):
+        """清理测试环境"""
+        cache.clear()
+
+    def test_toc_policy_disabled_returns_200(self):
+        """TOC_POLICY=disabled 时页面正常返回 200"""
+        article = Article.objects.create(
+            title='Disabled TOC Article',
+            body='# 一级标题\n\n## 二级标题\n\n这是内容。',
+            author=self.user,
+            category=self.category,
+            status='p',
+            show_toc=True
+        )
+
+        self.blog_settings.toc_policy = 'disabled'
+        self.blog_settings.save()
+        cache.clear()
+
+        response = self.client.get(article.get_absolute_url())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Disabled TOC Article')
+
+    def test_toc_policy_disabled_does_not_render_toc_component(self):
+        """TOC_POLICY=disabled 时不渲染 TOC Alpine.js 组件"""
+        article = Article.objects.create(
+            title='Test Article',
+            body='# 一级标题\n\n## 二级标题\n\n内容。',
+            author=self.user,
+            category=self.category,
+            status='p',
+            show_toc=True
+        )
+
+        self.blog_settings.toc_policy = 'disabled'
+        self.blog_settings.save()
+        cache.clear()
+
+        response = self.client.get(article.get_absolute_url())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'x-data="toc(')
+        self.assertNotContains(response, 'toc-nav')
+        self.assertNotContains(response, 'trans &#39;toc&#39;')
+
+    def test_toc_policy_disabled_does_not_render_reading_progress(self):
+        """TOC_POLICY=disabled 时不渲染阅读进度条组件
+
+        注意：当 TOC_POLICY='disabled' 时，使用简化模板，
+        该模板不包含阅读进度条组件。
+        """
+        article = Article.objects.create(
+            title='Test Article',
+            body='# 一级标题\n\n## 二级标题\n\n内容。',
+            author=self.user,
+            category=self.category,
+            status='p',
+            show_toc=True
+        )
+
+        self.blog_settings.toc_policy = 'disabled'
+        self.blog_settings.show_reading_progress = True
+        self.blog_settings.save()
+        cache.clear()
+
+        response = self.client.get(article.get_absolute_url())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'x-data="readingProgress"')
+
+    def test_toc_policy_enabled_renders_toc_component(self):
+        """对比测试：TOC_POLICY 启用时渲染 TOC 组件"""
+        article = Article.objects.create(
+            title='Test Article',
+            body='# 一级标题\n\n## 二级标题\n\n内容。',
+            author=self.user,
+            category=self.category,
+            status='p',
+            show_toc=True
+        )
+
+        self.blog_settings.toc_policy = 'global'
+        self.blog_settings.show_reading_progress = True
+        self.blog_settings.save()
+        cache.clear()
+
+        response = self.client.get(article.get_absolute_url())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'x-data="toc(')
+        self.assertContains(response, 'x-data="readingProgress"')
+
+    def test_toc_policy_per_article_with_show_toc_false(self):
+        """测试 per_article 策略 + show_toc=False 时不渲染 TOC"""
+        article = Article.objects.create(
+            title='No TOC Article',
+            body='# 一级标题\n\n## 二级标题\n\n内容。',
+            author=self.user,
+            category=self.category,
+            status='p',
+            show_toc=False
+        )
+
+        self.blog_settings.toc_policy = 'per_article'
+        self.blog_settings.show_reading_progress = True
+        self.blog_settings.save()
+        cache.clear()
+
+        response = self.client.get(article.get_absolute_url())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'x-data="toc(')
+
+    def test_toc_policy_per_article_with_show_toc_true(self):
+        """测试 per_article 策略 + show_toc=True 时渲染 TOC"""
+        article = Article.objects.create(
+            title='With TOC Article',
+            body='# 一级标题\n\n## 二级标题\n\n内容。',
+            author=self.user,
+            category=self.category,
+            status='p',
+            show_toc=True
+        )
+
+        self.blog_settings.toc_policy = 'per_article'
+        self.blog_settings.save()
+        cache.clear()
+
+        response = self.client.get(article.get_absolute_url())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'x-data="toc(')
+
+    def test_article_detail_simple_is_instead_of_duplicate_base(self):
+        """验证 article_detail_simple.html 不会重复渲染 base 模板
+
+        当 TOC_POLICY=disabled 时，使用 include 加载局部模板，
+        局部模板不应包含 extends 和 blocks。
+        """
+        from django.template import engines
+
+        django_engine = engines['django']
+        
+        template_path = 'blog/article_detail_simple.html'
+        template = django_engine.get_template(template_path)
+        
+        template_source = template.template.source
+        
+        self.assertNotIn('{% extends', template_source)
+        self.assertNotIn('{% block header', template_source)
+        self.assertNotIn('{% block content', template_source)
+        self.assertIn('{% load blog_tags %}', template_source)
+        self.assertIn('{% render_article_content', template_source)
+
+
 class TOCIntegrationTest(TestCase):
     """测试 TOC 完整集成"""
 
