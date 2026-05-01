@@ -182,3 +182,196 @@ class ErrorHandlingTest(BaseTestCase, ViewTestMixin):
         response = self.client.get(url, {'page': 99999})
         # 应该返回最后一页或404
         self.assertIn(response.status_code, [200, 404])
+
+
+class ArticleExportTest(BaseTestCase, ViewTestMixin):
+    """测试文章导出功能"""
+
+    def setUp(self):
+        super().setUp()
+        # 创建带 slug 的文章（用于测试文件名）
+        from uuslug import slugify
+        self.article_with_slug = self.create_article(
+            title='测试导出文章',
+            body='这是一篇测试导出的文章内容。\n\n## 二级标题\n\n这是二级标题下的内容。'
+        )
+        # 手动设置 slug（模拟实际保存时的行为）
+        self.article_with_slug.slug = slugify(self.article_with_slug.title)
+        self.article_with_slug.save()
+
+    def get_export_url(self, article, format_type):
+        """获取导出 URL"""
+        return reverse('blog:export_article', kwargs={
+            'article_id': article.id,
+            'format_type': format_type
+        })
+
+    def test_anonymous_user_redirected_to_login(self):
+        """测试匿名用户访问导出页面会重定向到登录页"""
+        # 测试 Markdown 导出
+        url_md = self.get_export_url(self.article, 'md')
+        response_md = self.client.get(url_md)
+        self.assert_redirect_to_login(response_md)
+
+        # 测试 HTML 导出
+        url_html = self.get_export_url(self.article, 'html')
+        response_html = self.client.get(url_html)
+        self.assert_redirect_to_login(response_html)
+
+    def test_non_author_user_forbidden(self):
+        """测试非作者用户访问导出页面返回 403"""
+        # 创建另一个用户（非作者）
+        other_user = self.create_user(username='otheruser', email='other@test.com')
+        self.login_user(other_user, 'testpass123')
+
+        # 测试 Markdown 导出
+        url_md = self.get_export_url(self.article, 'md')
+        response_md = self.client.get(url_md)
+        self.assertEqual(response_md.status_code, 403)
+
+        # 测试 HTML 导出
+        url_html = self.get_export_url(self.article, 'html')
+        response_html = self.client.get(url_html)
+        self.assertEqual(response_html.status_code, 403)
+
+    def test_author_can_export_md(self):
+        """测试作者可以导出 Markdown 格式"""
+        self.login_user(self.user, 'testpass123')
+
+        url = self.get_export_url(self.article_with_slug, 'md')
+        response = self.client.get(url)
+
+        # 检查响应状态码
+        self.assertEqual(response.status_code, 200)
+
+        # 检查 Content-Type
+        self.assertIn('text/markdown', response['Content-Type'])
+
+        # 检查 Content-Disposition 包含 slug
+        self.assertIn(self.article_with_slug.slug, response['Content-Disposition'])
+        self.assertIn('.md', response['Content-Disposition'])
+
+        # 检查内容包含文章标题和正文
+        content = response.content.decode('utf-8')
+        self.assertIn(self.article_with_slug.title, content)
+        self.assertIn('测试导出的文章内容', content)
+
+    def test_author_can_export_html(self):
+        """测试作者可以导出 HTML 格式"""
+        self.login_user(self.user, 'testpass123')
+
+        url = self.get_export_url(self.article_with_slug, 'html')
+        response = self.client.get(url)
+
+        # 检查响应状态码
+        self.assertEqual(response.status_code, 200)
+
+        # 检查 Content-Type
+        self.assertIn('text/html', response['Content-Type'])
+
+        # 检查 Content-Disposition 包含 slug
+        self.assertIn(self.article_with_slug.slug, response['Content-Disposition'])
+        self.assertIn('.html', response['Content-Disposition'])
+
+        # 检查内容包含文章标题
+        content = response.content.decode('utf-8')
+        self.assertIn(self.article_with_slug.title, content)
+
+    def test_superuser_can_export(self):
+        """测试超级管理员可以导出任何文章"""
+        # 使用管理员用户登录
+        self.login_admin()
+
+        # 导出由普通用户创建的文章
+        url = self.get_export_url(self.article_with_slug, 'md')
+        response = self.client.get(url)
+
+        # 检查响应状态码
+        self.assertEqual(response.status_code, 200)
+
+    def test_staff_user_can_export(self):
+        """测试 staff 用户可以导出任何文章"""
+        # 创建 staff 用户
+        staff_user = self.create_staff_user()
+        self.login_user(staff_user, 'staff123')
+
+        # 导出由普通用户创建的文章
+        url = self.get_export_url(self.article_with_slug, 'md')
+        response = self.client.get(url)
+
+        # 检查响应状态码
+        self.assertEqual(response.status_code, 200)
+
+    def test_invalid_format_returns_400(self):
+        """测试无效的导出格式返回 400"""
+        self.login_user(self.user, 'testpass123')
+
+        url = reverse('blog:export_article', kwargs={
+            'article_id': self.article.id,
+            'format_type': 'invalid'
+        })
+        response = self.client.get(url)
+
+        # 检查响应状态码
+        self.assertEqual(response.status_code, 400)
+
+    def test_nonexistent_article_returns_404(self):
+        """测试不存在的文章返回 404"""
+        self.login_user(self.user, 'testpass123')
+
+        url = reverse('blog:export_article', kwargs={
+            'article_id': 99999,
+            'format_type': 'md'
+        })
+        response = self.client.get(url)
+
+        # 检查响应状态码
+        self.assertEqual(response.status_code, 404)
+
+    def test_export_includes_metadata(self):
+        """测试导出内容包含元信息"""
+        self.login_user(self.user, 'testpass123')
+
+        # 测试 Markdown 导出
+        url_md = self.get_export_url(self.article_with_slug, 'md')
+        response_md = self.client.get(url_md)
+        content_md = response_md.content.decode('utf-8')
+
+        # 检查包含元信息
+        self.assertIn('元信息', content_md)
+        self.assertIn(self.article_with_slug.author.username, content_md)
+        self.assertIn(self.article_with_slug.category.name, content_md)
+
+    def test_filename_uses_slug(self):
+        """测试导出文件名使用 slug"""
+        self.login_user(self.user, 'testpass123')
+
+        # 测试 Markdown 导出
+        url_md = self.get_export_url(self.article_with_slug, 'md')
+        response_md = self.client.get(url_md)
+
+        # 检查 Content-Disposition 中的文件名
+        content_disposition = response_md['Content-Disposition']
+        self.assertIn(self.article_with_slug.slug, content_disposition)
+
+        # 测试 HTML 导出
+        url_html = self.get_export_url(self.article_with_slug, 'html')
+        response_html = self.client.get(url_html)
+
+        # 检查 Content-Disposition 中的文件名
+        content_disposition_html = response_html['Content-Disposition']
+        self.assertIn(self.article_with_slug.slug, content_disposition_html)
+
+    def test_export_only_allows_get(self):
+        """测试导出只允许 GET 请求"""
+        self.login_user(self.user, 'testpass123')
+
+        url = self.get_export_url(self.article, 'md')
+
+        # 测试 POST 请求
+        response_post = self.client.post(url, {})
+        self.assertIn(response_post.status_code, [405, 403])
+
+        # 测试 PUT 请求
+        response_put = self.client.put(url, {})
+        self.assertIn(response_put.status_code, [405, 403])

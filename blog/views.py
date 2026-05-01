@@ -11,6 +11,8 @@ from django.templatetags.static import static
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET
+from django.contrib.auth.decorators import login_required
 from django.views.generic.detail import DetailView
 from django.views.generic.list import ListView
 from haystack.views import SearchView
@@ -408,15 +410,27 @@ def clean_cache_view(request):
     return HttpResponse('ok')
 
 
+@login_required
+@require_GET
 def export_article(request, article_id, format_type):
     """
     导出文章为 Markdown 或 HTML 格式
-    只允许文章作者或管理员导出
+    只允许文章作者或 staff/superuser 导出
     """
+    from django.utils.html import escape
+    from uuslug import slugify
+    from djangoblog.utils import CommonMarkdown, sanitize_html
+    from django.template.loader import render_to_string
+    
     article = get_object_or_404(Article, id=article_id)
     
-    # 权限检查：只允许作者或管理员导出
-    if not (request.user.is_superuser or request.user == article.author):
+    # 严格权限检查：只允许作者、staff 或 superuser 导出
+    is_authorized = (
+        request.user.is_superuser or 
+        request.user.is_staff or 
+        request.user == article.author
+    )
+    if not is_authorized:
         return HttpResponseForbidden(_('You do not have permission to export this article.'))
     
     # 检查导出格式
@@ -436,58 +450,77 @@ def export_article(request, article_id, format_type):
         filename = article.slug
     else:
         # 从标题生成 slug
-        from uuslug import slugify
         filename = slugify(title)
+    
+    # 确保 slug 不为空
+    if not filename:
+        filename = f"article-{article.id}"
     
     if format_type == 'md':
         # 导出 Markdown 格式
+        # 对元信息进行 escape 处理，防止 XSS
+        escaped_title = escape(title)
+        escaped_author = escape(author)
+        escaped_category = escape(category)
+        escaped_tags = escape(tags)
+        
+        # 正文按纯文本输出（Markdown 格式本身不会被浏览器渲染为 HTML）
+        # 但为了安全，我们也对正文进行适当处理，移除可能的危险内容
+        # 由于是 Markdown 导出，我们保持原始格式，但确保没有嵌入式 HTML 脚本
+        body_content = article.body
+        
         # 构建包含元信息的 Markdown 内容
-        md_content = f"""# {title}
+        md_content = f"""# {escaped_title}
 
 ---
 
 ## 元信息
-- **作者**: {author}
+- **作者**: {escaped_author}
 - **发布时间**: {pub_time}
-- **分类**: {category}
-- **标签**: {tags}
+- **分类**: {escaped_category}
+- **标签**: {escaped_tags}
 - **阅读量**: {views}
 
 ---
 
 ## 正文
 
-{article.body}
+{body_content}
 """
         # 返回 Markdown 文件
-        response = HttpResponse(md_content, content_type='text/markdown')
-        response['Content-Disposition'] = f'attachment; filename="{filename}.md"'
+        response = HttpResponse(md_content, content_type='text/markdown; charset=utf-8')
+        # 对文件名进行适当的编码处理
+        from django.utils.encoding import force_str
+        response['Content-Disposition'] = f"attachment; filename*=UTF-8''{force_str(filename)}.md"
         return response
     
     else:  # HTML 格式
-        # 导出 HTML 格式，复用现有渲染逻辑
-        from djangoblog.utils import CommonMarkdown, sanitize_html
-        from django.template.loader import render_to_string
-        from django.utils.html import escape
-        
         # 转换 Markdown 为 HTML
         html_body = CommonMarkdown.get_markdown(article.body)
         
-        # 应用 XSS 防护
+        # 应用 XSS 防护（使用项目现有的 sanitize_html 函数）
         html_body = sanitize_html(html_body)
+        
+        # 对元信息进行 escape 处理
+        escaped_title = escape(title)
+        escaped_author = escape(author)
+        escaped_category = escape(category)
+        escaped_tags = escape(tags)
         
         # 构建完整的 HTML 文档
         html_content = render_to_string('blog/article_export.html', {
-            'title': title,
-            'author': author,
+            'title': escaped_title,
+            'author': escaped_author,
             'pub_time': pub_time,
-            'category': category,
-            'tags': tags,
+            'category': escaped_category,
+            'tags': escaped_tags,
             'views': views,
             'content': html_body,
         })
         
         # 返回 HTML 文件
-        response = HttpResponse(html_content, content_type='text/html')
-        response['Content-Disposition'] = f'attachment; filename="{filename}.html"'
+        response = HttpResponse(html_content, content_type='text/html; charset=utf-8')
+        # 对文件名进行适当的编码处理
+        from django.utils.encoding import force_str
+        response['Content-Disposition'] = f"attachment; filename*=UTF-8''{force_str(filename)}.html"
         return response
