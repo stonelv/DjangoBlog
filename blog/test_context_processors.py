@@ -76,6 +76,8 @@ class SeoProcessorTest(TestCase):
             'GLOBAL_FOOTER',
             'COMMENT_NEED_REVIEW',
             'COLOR_SCHEME',
+            'TOC_POLICY',
+            'SHOW_READING_PROGRESS',
         ]
 
         for key in required_keys:

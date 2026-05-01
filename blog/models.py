@@ -329,6 +329,12 @@ class BlogSettings(models.Model):
         ('teal', _('青色主题 - Teal Wave')),
     )
 
+    TOC_POLICY_CHOICES = (
+        ('disabled', _('禁用')),
+        ('global', _('全局启用')),
+        ('per_article', _('每篇文章独立设置')),
+    )
+
     site_name = models.CharField(
         _('site name'),
         max_length=200,
@@ -387,6 +393,16 @@ class BlogSettings(models.Model):
         default='')
     comment_need_review = models.BooleanField(
         '评论是否需要审核', default=False, null=False)
+    toc_policy = models.CharField(
+        _('目录显示策略'),
+        max_length=20,
+        choices=TOC_POLICY_CHOICES,
+        default='per_article',
+        help_text=_('控制文章目录(TOC)的全局显示策略'))
+    show_reading_progress = models.BooleanField(
+        _('显示阅读进度条'),
+        default=True,
+        help_text=_('在文章详情页右侧显示阅读进度条'))
 
     class Meta:
         verbose_name = _('Website configuration')

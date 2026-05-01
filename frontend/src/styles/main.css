@@ -1595,10 +1595,70 @@ body[data-color-scheme="teal"] {
   .toc-nav a {
     @apply no-underline;
     color: rgb(var(--muted-foreground));
-    transition: color 150ms;
+    transition: all 150ms ease;
+    display: block;
+    padding: 0.25rem 0;
+    border-left: 2px solid transparent;
+    padding-left: 0.5rem;
+    margin-left: -0.5rem;
   }
   .toc-nav a:hover {
     color: rgb(var(--primary));
+    background-color: rgba(var(--primary), 0.05);
+    border-left-color: rgba(var(--primary), 0.3);
+  }
+  .toc-nav a.toc-active {
+    color: rgb(var(--primary));
+    font-weight: 600;
+    background-color: rgba(var(--primary), 0.08);
+    border-left-color: rgb(var(--primary));
+  }
+
+  .toc-nav {
+    @apply text-sm;
+  }
+  .toc-nav ul {
+    @apply my-0 ml-3 list-none p-0;
+  }
+  .toc-nav li {
+    @apply py-0.5;
+  }
+  .toc-nav ul ul {
+    @apply ml-2;
+    font-size: 0.875em;
+  }
+
+  /* 移动端目录样式 */
+  .toc-nav-mobile a {
+    @apply no-underline block py-2;
+    color: rgb(var(--muted-foreground));
+    transition: color 150ms;
+    border-bottom: 1px solid rgba(var(--border), 0.5);
+  }
+  .toc-nav-mobile a:hover {
+    color: rgb(var(--primary));
+  }
+  .toc-nav-mobile a.toc-active {
+    color: rgb(var(--primary));
+    font-weight: 600;
+  }
+  .toc-nav-mobile ul {
+    @apply my-0 ml-4 list-none p-0;
+  }
+  .toc-nav-mobile li {
+    @apply py-0.5;
+  }
+
+  /* 阅读进度条相关样式 */
+  .reading-progress-track {
+    @apply w-1.5 bg-gray-200 dark:bg-gray-700 rounded-full cursor-pointer;
+    transition: width 0.2s ease;
+  }
+  .reading-progress-track:hover {
+    @apply w-2.5;
+  }
+  .reading-progress-bar {
+    @apply w-full bg-gradient-to-b from-primary-400 to-primary-500 rounded-full transition-all duration-100;
   }
 
   .entry-content > b {
