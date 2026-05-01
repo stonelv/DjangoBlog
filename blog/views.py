@@ -406,3 +406,88 @@ from djangoblog.error_views import (
 def clean_cache_view(request):
     cache.clear()
     return HttpResponse('ok')
+
+
+def export_article(request, article_id, format_type):
+    """
+    导出文章为 Markdown 或 HTML 格式
+    只允许文章作者或管理员导出
+    """
+    article = get_object_or_404(Article, id=article_id)
+    
+    # 权限检查：只允许作者或管理员导出
+    if not (request.user.is_superuser or request.user == article.author):
+        return HttpResponseForbidden(_('You do not have permission to export this article.'))
+    
+    # 检查导出格式
+    if format_type not in ['md', 'html']:
+        return HttpResponse(_('Invalid export format.'), status=400)
+    
+    # 获取文章元信息
+    title = article.title
+    author = article.author.username
+    pub_time = article.pub_time.strftime('%Y-%m-%d %H:%M:%S')
+    category = article.category.name
+    tags = ', '.join([tag.name for tag in article.tags.all()])
+    views = article.views
+    
+    # 构建文件名（使用 slug）
+    if hasattr(article, 'slug') and article.slug:
+        filename = article.slug
+    else:
+        # 从标题生成 slug
+        from uuslug import slugify
+        filename = slugify(title)
+    
+    if format_type == 'md':
+        # 导出 Markdown 格式
+        # 构建包含元信息的 Markdown 内容
+        md_content = f"""# {title}
+
+---
+
+## 元信息
+- **作者**: {author}
+- **发布时间**: {pub_time}
+- **分类**: {category}
+- **标签**: {tags}
+- **阅读量**: {views}
+
+---
+
+## 正文
+
+{article.body}
+"""
+        # 返回 Markdown 文件
+        response = HttpResponse(md_content, content_type='text/markdown')
+        response['Content-Disposition'] = f'attachment; filename="{filename}.md"'
+        return response
+    
+    else:  # HTML 格式
+        # 导出 HTML 格式，复用现有渲染逻辑
+        from djangoblog.utils import CommonMarkdown, sanitize_html
+        from django.template.loader import render_to_string
+        from django.utils.html import escape
+        
+        # 转换 Markdown 为 HTML
+        html_body = CommonMarkdown.get_markdown(article.body)
+        
+        # 应用 XSS 防护
+        html_body = sanitize_html(html_body)
+        
+        # 构建完整的 HTML 文档
+        html_content = render_to_string('blog/article_export.html', {
+            'title': title,
+            'author': author,
+            'pub_time': pub_time,
+            'category': category,
+            'tags': tags,
+            'views': views,
+            'content': html_body,
+        })
+        
+        # 返回 HTML 文件
+        response = HttpResponse(html_content, content_type='text/html')
+        response['Content-Disposition'] = f'attachment; filename="{filename}.html"'
+        return response
