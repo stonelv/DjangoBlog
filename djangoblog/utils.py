@@ -9,6 +9,7 @@ import string
 import uuid
 import hashlib
 import hmac
+from collections import defaultdict
 
 import bleach
 import markdown
@@ -17,6 +18,8 @@ from django.conf import settings
 from django.contrib.sites.models import Site
 from django.core.cache import cache
 from django.templatetags.static import static
+
+from djangoblog.constants import CacheKey, CacheTimeout
 
 logger = logging.getLogger(__name__)
 
@@ -290,3 +293,129 @@ def sanitize_html(html):
     cleaned = re.sub(r'\s*style\s*=\s*["\'][\s]*["\']', '', cleaned)
     
     return cleaned
+
+
+class CacheStats:
+    """
+    缓存命中率统计器
+    用于跟踪文章详情页缓存的命中和未命中情况
+    """
+
+    @staticmethod
+    def _get_stats():
+        """从缓存中获取统计数据"""
+        stats = cache.get(CacheKey.CACHE_STATS)
+        if stats is None:
+            stats = {
+                'hits': defaultdict(int),
+                'misses': defaultdict(int),
+                'total_hits': 0,
+                'total_misses': 0,
+            }
+        return stats
+
+    @staticmethod
+    def _save_stats(stats):
+        """保存统计数据到缓存"""
+        cache.set(CacheKey.CACHE_STATS, stats, CacheTimeout.DAY_30)
+
+    @staticmethod
+    def record_hit(article_id):
+        """记录一次缓存命中"""
+        stats = CacheStats._get_stats()
+        stats['hits'][str(article_id)] += 1
+        stats['total_hits'] += 1
+        CacheStats._save_stats(stats)
+        logger.info(f'Cache HIT: article detail (id={article_id})')
+
+    @staticmethod
+    def record_miss(article_id):
+        """记录一次缓存未命中"""
+        stats = CacheStats._get_stats()
+        stats['misses'][str(article_id)] += 1
+        stats['total_misses'] += 1
+        CacheStats._save_stats(stats)
+        logger.info(f'Cache MISS: article detail (id={article_id})')
+
+    @staticmethod
+    def get_stats():
+        """获取统计数据"""
+        stats = CacheStats._get_stats()
+        total = stats['total_hits'] + stats['total_misses']
+        hit_rate = (stats['total_hits'] / total * 100) if total > 0 else 0
+        
+        return {
+            'total_hits': stats['total_hits'],
+            'total_misses': stats['total_misses'],
+            'total_requests': total,
+            'hit_rate': round(hit_rate, 2),
+            'article_hits': dict(stats['hits']),
+            'article_misses': dict(stats['misses']),
+        }
+
+    @staticmethod
+    def reset_stats():
+        """重置统计数据"""
+        cache.delete(CacheKey.CACHE_STATS)
+        logger.info('Cache stats reset')
+
+
+def get_article_detail_cache_key(article_id):
+    """生成文章详情页的缓存键"""
+    return CacheKey.ARTICLE_DETAIL_HTML.format(article_id=article_id)
+
+
+def get_cached_article_detail(article_id):
+    """
+    从缓存中获取文章详情页的HTML内容
+    
+    Returns:
+        (cached_html, is_hit): 缓存的HTML内容和是否命中
+    """
+    cache_key = get_article_detail_cache_key(article_id)
+    cached_html = cache.get(cache_key)
+    
+    if cached_html is not None:
+        CacheStats.record_hit(article_id)
+        return cached_html, True
+    else:
+        CacheStats.record_miss(article_id)
+        return None, False
+
+
+def set_article_detail_cache(article_id, html_content, timeout=CacheTimeout.HOUR_24):
+    """
+    将文章详情页的HTML内容缓存起来
+    
+    Args:
+        article_id: 文章ID
+        html_content: 要缓存的HTML内容
+        timeout: 缓存超时时间（秒），默认24小时
+    """
+    cache_key = get_article_detail_cache_key(article_id)
+    cache.set(cache_key, html_content, timeout)
+    logger.info(f'Cache SET: article detail (id={article_id}, timeout={timeout}s)')
+
+
+def delete_article_detail_cache(article_id):
+    """
+    删除指定文章的详情页缓存
+    
+    Args:
+        article_id: 文章ID
+    """
+    cache_key = get_article_detail_cache_key(article_id)
+    cache.delete(cache_key)
+    
+    # 同时删除文章相关的其他缓存
+    from djangoblog.constants import CacheKey
+    related_keys = [
+        CacheKey.ARTICLE_COMMENTS.format(article_id=article_id),
+        CacheKey.ARTICLE_NEXT.format(article_id=article_id),
+        CacheKey.ARTICLE_PREV.format(article_id=article_id),
+        CacheKey.ARTICLE_CATEGORY_TREE.format(article_id=article_id),
+    ]
+    for key in related_keys:
+        cache.delete(key)
+    
+    logger.info(f'Cache DELETED: article detail and related (id={article_id})')
