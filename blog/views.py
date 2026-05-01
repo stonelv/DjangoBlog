@@ -15,7 +15,7 @@ from django.views.generic.detail import DetailView
 from django.views.generic.list import ListView
 from haystack.views import SearchView
 
-from blog.models import Article, Category, LinkShowType, Links, Tag
+from blog.models import Article, Category, LinkShowType, Links, Tag, Series
 from comments.forms import CommentForm
 from djangoblog.plugin_manage import hooks
 from djangoblog.plugin_manage.hook_constants import ARTICLE_CONTENT_HOOK_NAME
@@ -144,6 +144,13 @@ class ArticleDetailView(DetailView):
 
         context = super(ArticleDetailView, self).get_context_data(**kwargs)
         article = self.object
+        
+        # 添加系列相关信息
+        series_info = article.get_series_info()
+        if series_info:
+            context['series_info'] = series_info
+            context['series_next_article'] = article.get_series_next_article()
+            context['series_prev_article'] = article.get_series_prev_article()
         
         # 添加基础SEO数据
         blog_setting = get_blog_setting()
@@ -406,3 +413,71 @@ from djangoblog.error_views import (
 def clean_cache_view(request):
     cache.clear()
     return HttpResponse('ok')
+
+
+class SeriesDetailView(SlugCachedMixin, DetailView):
+    """
+    系列详情页面
+    展示系列信息和系列下的所有文章目录
+    """
+    template_name = 'blog/series_detail.html'
+    model = Series
+    slug_url_kwarg = 'series_name'
+    context_object_name = 'series'
+    slug_model = Series
+
+    def get_queryset(self):
+        return Series.objects.filter(is_enable=True)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        series = self.object
+        
+        series_articles = series.get_articles()
+        articles_with_info = []
+        
+        for idx, sa in enumerate(series_articles, 1):
+            articles_with_info.append({
+                'article': sa.article,
+                'position': idx,
+                'total': len(series_articles),
+            })
+        
+        context['articles_with_info'] = articles_with_info
+        context['article_count'] = len(series_articles)
+        
+        blog_setting = get_blog_setting()
+        context['seo_title'] = f"{series.name} | {blog_setting.site_name}"
+        context['seo_description'] = series.description or f"浏览 {series.name} 系列的所有文章，共 {len(series_articles)} 篇。"
+        context['seo_keywords'] = f"{series.name}, 系列文章, {blog_setting.site_keywords}"
+        
+        return context
+
+
+class SeriesListView(CachedListViewMixin, PageNumberMixin, ListView):
+    """
+    系列列表页面
+    展示所有启用的系列
+    """
+    template_name = 'blog/series_list.html'
+    model = Series
+    context_object_name = 'series_list'
+    paginate_by = settings.PAGINATE_BY
+    page_kwarg = 'page'
+
+    def get_queryset_data(self):
+        return Series.objects.filter(is_enable=True).order_by('-index', '-creation_time')
+
+    def get_queryset_cache_key(self):
+        return f'series_list_{self.page_number}'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        blog_setting = get_blog_setting()
+        
+        context['page_type'] = _('Series')
+        context['seo_title'] = f"{_('Series')} | {blog_setting.site_name}"
+        context['seo_description'] = f"浏览 {blog_setting.site_name} 的所有文章系列。"
+        context['seo_keywords'] = f"系列文章, {blog_setting.site_keywords}"
+        
+        return context
