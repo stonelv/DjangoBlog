@@ -52,7 +52,8 @@ class ArticlelAdmin(admin.ModelAdmin):
         'views',
         'status',
         'type',
-        'article_order')
+        'article_order',
+        'export_links')
     list_display_links = ('id', 'title')
     list_filter = ('status', 'type', 'category')
     date_hierarchy = 'creation_time'
@@ -73,6 +74,28 @@ class ArticlelAdmin(admin.ModelAdmin):
 
     link_to_category.short_description = _('category')
 
+    def export_links(self, obj):
+        """
+        显示导出链接（Markdown 和 HTML）
+        """
+        export_md_url = reverse('blog:export_article', kwargs={
+            'article_id': obj.id,
+            'format_type': 'md'
+        })
+        export_html_url = reverse('blog:export_article', kwargs={
+            'article_id': obj.id,
+            'format_type': 'html'
+        })
+        return format_html(
+            '<a href="{}" class="button" style="margin-right: 5px;">导出 Markdown</a>'
+            '<a href="{}" class="button">导出 HTML</a>',
+            export_md_url,
+            export_html_url
+        )
+
+    export_links.short_description = _('导出')
+    export_links.allow_tags = True
+
     def get_form(self, request, obj=None, **kwargs):
         form = super(ArticlelAdmin, self).get_form(request, obj, **kwargs)
         form.base_fields['author'].queryset = get_user_model(
@@ -90,6 +113,25 @@ class ArticlelAdmin(admin.ModelAdmin):
             from djangoblog.utils import get_current_site
             site = get_current_site().domain
             return site
+
+    def change_view(self, request, object_id, form_url='', extra_context=None):
+        """
+        在文章编辑页面添加导出按钮
+        """
+        extra_context = extra_context or {}
+        obj = self.get_object(request, object_id)
+        if obj:
+            export_md_url = reverse('blog:export_article', kwargs={
+                'article_id': obj.id,
+                'format_type': 'md'
+            })
+            export_html_url = reverse('blog:export_article', kwargs={
+                'article_id': obj.id,
+                'format_type': 'html'
+            })
+            extra_context['export_md_url'] = export_md_url
+            extra_context['export_html_url'] = export_html_url
+        return super().change_view(request, object_id, form_url, extra_context)
 
 
 class TagAdmin(admin.ModelAdmin):

@@ -59,4 +59,8 @@ urlpatterns = [
         r'clean',
         views.clean_cache_view,
         name='clean'),
+    path(
+        r'article/<int:article_id>/export/<slug:format_type>/',
+        views.export_article,
+        name='export_article'),
 ]
