@@ -39,10 +39,12 @@ class BaseModel(models.Model):
             Article.objects.filter(pk=self.pk).update(views=self.views)
         else:
             if 'slug' in self.__dict__:
-                slug = getattr(
-                    self, 'title') if 'title' in self.__dict__ else getattr(
-                    self, 'name')
-                setattr(self, 'slug', slugify(slug))
+                current_slug = getattr(self, 'slug', None)
+                if not current_slug or current_slug == 'no-slug':
+                    slug = getattr(
+                        self, 'title') if 'title' in self.__dict__ else getattr(
+                        self, 'name')
+                    setattr(self, 'slug', slugify(slug))
             super().save(*args, **kwargs)
 
     def get_full_url(self):
@@ -62,7 +64,7 @@ class BaseModel(models.Model):
 class Series(BaseModel):
     """文章系列"""
     name = models.CharField(_('series name'), max_length=100, unique=True)
-    slug = models.SlugField(default='no-slug', max_length=60, blank=True, unique=True)
+    slug = models.SlugField(max_length=60, unique=True, null=True, blank=True)
     description = models.TextField(_('description'), blank=True, null=True)
     index = models.IntegerField(default=0, verbose_name=_('index'))
     is_enable = models.BooleanField(_('is enable'), default=True)

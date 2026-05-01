@@ -18,7 +18,7 @@ class Migration(migrations.Migration):
                 ('creation_time', models.DateTimeField(default=django.utils.timezone.now, verbose_name='creation time')),
                 ('last_modify_time', models.DateTimeField(default=django.utils.timezone.now, verbose_name='modify time')),
                 ('name', models.CharField(max_length=100, unique=True, verbose_name='series name')),
-                ('slug', models.SlugField(blank=True, default='no-slug', max_length=60, unique=True)),
+                ('slug', models.SlugField(blank=True, max_length=60, null=True, unique=True)),
                 ('description', models.TextField(blank=True, null=True, verbose_name='description')),
                 ('index', models.IntegerField(default=0, verbose_name='index')),
                 ('is_enable', models.BooleanField(default=True, verbose_name='is enable')),
