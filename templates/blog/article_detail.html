@@ -144,31 +144,7 @@
                 {% if article.comment_status == "o" and OPEN_SITE_COMMENT %}
                     {% include 'comments/tags/comment_list_modern.html' %}
 
-                    {% if user.is_authenticated %}
-                        {% include 'comments/tags/post_comment_modern.html' %}
-                    {% else %}
-                        <div class="mt-8 overflow-hidden rounded-xl border border-border bg-card">
-                            <div class="flex items-center gap-2 border-b border-border/60 bg-muted/30 px-5 py-3">
-                                <svg class="size-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"/>
-                                </svg>
-                                <h3 class="m-0 text-sm font-semibold text-foreground">发表评论</h3>
-                            </div>
-                            <div class="flex items-center justify-between gap-4 px-5 py-4">
-                                <p class="text-sm text-muted-foreground m-0">
-                                    <a href="{% url "account:login" %}?next={{ request.get_full_path }}"
-                                       class="text-primary font-medium hover:underline"
-                                       rel="nofollow"
-                                       hx-boost="false">{% trans 'login' %}</a>
-                                    后发表评论
-                                </p>
-                                {% load oauth_tags %}
-                                <div class="flex items-center gap-2 shrink-0">
-                                    {% load_oauth_applications request %}
-                                </div>
-                            </div>
-                        </div>
-                    {% endif %}
+                    {% include 'comments/tags/post_comment_modern.html' %}
                 {% endif %}
             </main>
 
