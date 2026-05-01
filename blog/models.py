@@ -387,6 +387,11 @@ class BlogSettings(models.Model):
         default='')
     comment_need_review = models.BooleanField(
         '评论是否需要审核', default=False, null=False)
+    allow_anonymous_comment = models.BooleanField(
+        _('允许匿名评论'),
+        default=False,
+        null=False,
+        help_text=_('是否允许未登录用户发表评论'))
 
     class Meta:
         verbose_name = _('Website configuration')

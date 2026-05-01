@@ -53,6 +53,10 @@ admin_site.register(EmailSendLog, EmailSendLogAdmin)
 admin_site.register(BlogUser, BlogUserAdmin)
 
 admin_site.register(Comment, CommentAdmin)
+admin_site.register(SpamKeyword, SpamKeywordAdmin)
+admin_site.register(BlockedIP, BlockedIPAdmin)
+admin_site.register(BlockedEmail, BlockedEmailAdmin)
+admin_site.register(CommentSpamLog, CommentSpamLogAdmin)
 
 admin_site.register(OAuthUser, OAuthUserAdmin)
 admin_site.register(OAuthConfig, OAuthConfigAdmin)

@@ -23,11 +23,24 @@ class CommentPostView(SecureFormView):
     评论提交视图
 
     使用 SecureFormView 基类，自动提供 CSRF 保护
-    支持登录用户和匿名用户评论
+    支持登录用户评论，匿名评论需受站点配置控制
     集成反垃圾检查机制
     """
     form_class = CommentForm
     template_name = 'blog/article_detail.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        from djangoblog.utils import get_blog_setting
+        blog_setting = get_blog_setting()
+        user = request.user
+
+        if not user.is_authenticated and not blog_setting.allow_anonymous_comment:
+            from django.urls import reverse
+            return HttpResponseRedirect(
+                f"{reverse('account:login')}?next={request.get_full_path()}"
+            )
+
+        return super().dispatch(request, *args, **kwargs)
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
