@@ -44,6 +44,11 @@ class CacheKey:
     ARTICLE_NEXT = 'article_next_{article_id}'
     ARTICLE_PREV = 'article_prev_{article_id}'
     ARTICLE_CATEGORY_TREE = 'article_category_tree_{article_id}'
+    ARTICLE_DETAIL = 'article_detail_{article_id}'
+    ARTICLE_DETAIL_HTML = 'article_detail_html_{article_id}'
+
+    # 缓存统计
+    CACHE_STATS = 'cache_stats'
 
     # 列表页缓存
     INDEX_LIST = 'index_{page}'
