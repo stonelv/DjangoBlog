@@ -19,7 +19,14 @@ from blog.models import Article, Category, LinkShowType, Links, Tag
 from comments.forms import CommentForm
 from djangoblog.plugin_manage import hooks
 from djangoblog.plugin_manage.hook_constants import ARTICLE_CONTENT_HOOK_NAME
-from djangoblog.utils import cache, get_blog_setting, get_sha256
+from djangoblog.utils import (
+    cache, 
+    get_blog_setting, 
+    get_sha256,
+    get_cached_article_detail,
+    set_article_detail_cache,
+    get_article_detail_cache_variant_from_request
+)
 from djangoblog.mixins import (
     SlugCachedMixin,
     ArticleListMixin,
@@ -89,11 +96,49 @@ class IndexView(OptimizedArticleQueryMixin, ArticleListView):
 class ArticleDetailView(DetailView):
     '''
     文章详情页面
+    支持静态化缓存：首次访问时渲染并缓存，后续访问直接返回缓存内容
     '''
     template_name = 'blog/article_detail.html'
     model = Article
     pk_url_kwarg = 'article_id'
     context_object_name = "article"
+
+    def _should_use_cache(self):
+        """
+        判断是否应该使用缓存
+        只有普通用户的GET请求才使用缓存
+        """
+        if self.request.method != 'GET':
+            return False
+        if self.request.user.is_staff:
+            return False
+        return True
+
+    def get(self, request, *args, **kwargs):
+        """
+        重写get方法以支持缓存（使用统一的缓存键设计）
+        """
+        if not self._should_use_cache():
+            return super().get(request, *args, **kwargs)
+
+        article_id = kwargs.get('article_id')
+        cache_variant = get_article_detail_cache_variant_from_request(self.request)
+        
+        cached_html, is_hit = get_cached_article_detail(article_id, cache_variant)
+        
+        if is_hit:
+            return HttpResponse(cached_html)
+        
+        response = super().get(request, *args, **kwargs)
+        
+        if response.status_code == 200:
+            set_article_detail_cache(
+                article_id, 
+                response.content.decode('utf-8'),
+                variant=cache_variant
+            )
+        
+        return response
 
     def get_context_data(self, **kwargs):
         comment_form = CommentForm()
