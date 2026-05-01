@@ -1,0 +1,214 @@
+{% extends 'share_layout/base.html' %}
+{% load blog_tags %}
+{% load i18n %}
+
+{% block header %}
+    <title>{% trans 'Notifications' %} | {{ SITE_NAME }}</title>
+    <meta name="description" content="{% trans 'Your notifications' %}"/>
+{% endblock %}
+
+{% block content %}
+    <div class="mx-auto max-w-6xl px-4 py-4 lg:px-6 lg:py-6">
+        <div class="grid gap-6 lg:grid-cols-[1fr_300px]">
+            <main>
+                <div class="mb-6 flex items-center justify-between">
+                    <div>
+                        <h2 class="flex items-center gap-2 text-xl font-bold text-foreground m-0">
+                            <span class="h-5 w-1 shrink-0 rounded-full bg-primary"></span>
+                            {% trans 'Notifications' %}
+                            {% if unread_count > 0 %}
+                                <span class="inline-flex items-center justify-center px-2 py-1 text-xs font-bold text-white bg-primary rounded-full">
+                                    {{ unread_count }}
+                                </span>
+                            {% endif %}
+                        </h2>
+                    </div>
+                    {% if unread_count > 0 %}
+                        <form action="{% url 'notifications:mark_all_read' %}" method="post">
+                            {% csrf_token %}
+                            <button type="submit"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary bg-primary/10 rounded-lg hover:bg-primary/20 transition-colors">
+                                <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                </svg>
+                                {% trans 'Mark all as read' %}
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+
+                <div class="flex flex-col gap-3">
+                    {% for notification in notifications %}
+                        <div class="relative rounded-xl border border-border bg-card p-4 transition-all hover:shadow-md {% if not notification.read %}bg-primary/5 border-primary/20{% endif %}">
+                            <div class="flex items-start gap-3">
+                                <div class="flex-shrink-0">
+                                    {% if notification.notification_type == 'comment_reply' %}
+                                        <div class="flex size-10 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/30">
+                                            <svg class="size-5 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/>
+                                            </svg>
+                                        </div>
+                                    {% elif notification.notification_type == 'comment_reaction' %}
+                                        <div class="flex size-10 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30">
+                                            <svg class="size-5 text-red-600 dark:text-red-400" fill="currentColor" viewBox="0 0 24 24">
+                                                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                                            </svg>
+                                        </div>
+                                    {% else %}
+                                        <div class="flex size-10 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
+                                            <svg class="size-5 text-gray-600 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                                            </svg>
+                                        </div>
+                                    {% endif %}
+                                </div>
+
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="flex-1">
+                                            <p class="text-sm text-foreground">
+                                                {% if notification.actor %}
+                                                    <span class="font-semibold">{{ notification.actor.nickname|default:notification.actor.username }}</span>
+                                                {% else %}
+                                                    {% trans 'Someone' %}
+                                                {% endif %}
+                                                {{ notification.get_notification_message }}
+                                            </p>
+                                            <p class="mt-1 text-xs text-muted-foreground">
+                                                {{ notification.timestamp|date:"Y-m-d H:i" }}
+                                            </p>
+                                        </div>
+
+                                        {% if not notification.read %}
+                                            <span class="flex-shrink-0 size-2 rounded-full bg-primary"></span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mt-3 flex items-center gap-2">
+                                {% if notification.get_target_url %}
+                                    <a href="{% url 'notifications:go' notification.id %}"
+                                       class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-primary bg-primary/10 rounded-lg hover:bg-primary/20 transition-colors">
+                                        <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+                                        </svg>
+                                        {% trans 'View' %}
+                                    </a>
+                                {% endif %}
+
+                                {% if not notification.read %}
+                                    <form action="{% url 'notifications:mark_read' notification.id %}" method="post" class="inline">
+                                        {% csrf_token %}
+                                        <button type="submit"
+                                                class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-muted-foreground bg-secondary rounded-lg hover:bg-secondary/80 transition-colors">
+                                            <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                            </svg>
+                                            {% trans 'Mark read' %}
+                                        </button>
+                                    </form>
+                                {% endif %}
+
+                                <form action="{% url 'notifications:delete' notification.id %}" method="post" class="inline">
+                                    {% csrf_token %}
+                                    <button type="submit"
+                                            onclick="return confirm('{% trans 'Are you sure you want to delete this notification?' %}')"
+                                            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 bg-red-50 dark:bg-red-900/20 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors">
+                                        <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                        </svg>
+                                        {% trans 'Delete' %}
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    {% empty %}
+                        <div class="flex flex-col items-center justify-center py-12 text-center">
+                            <div class="flex size-20 items-center justify-center rounded-full bg-secondary">
+                                <svg class="size-10 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                                </svg>
+                            </div>
+                            <h3 class="mt-4 text-lg font-medium text-foreground">{% trans 'No notifications yet' %}</h3>
+                            <p class="mt-1 text-sm text-muted-foreground">
+                                {% trans "You don't have any notifications at the moment." %}
+                            </p>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                {% if notifications.has_other_pages %}
+                    <nav class="flex items-center justify-center gap-1 mt-8 pt-6 border-t border-border" role="navigation" aria-label="分页导航">
+                        {% if notifications.has_previous %}
+                            <a href="?page={{ notifications.previous_page_number }}"
+                               class="inline-flex size-9 items-center justify-center rounded-lg border border-border bg-card text-sm text-foreground transition-colors hover:bg-secondary"
+                               rel="prev"
+                               aria-label="上一页">
+                                <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                                </svg>
+                            </a>
+                        {% else %}
+                            <span class="inline-flex size-9 items-center justify-center rounded-lg border border-border bg-card text-sm text-muted-foreground/40 cursor-not-allowed">
+                                <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                                </svg>
+                            </span>
+                        {% endif %}
+
+                        {% for num in notifications.paginator.page_range %}
+                            {% if notifications.number == num %}
+                                <span class="inline-flex size-9 items-center justify-center rounded-lg bg-primary text-sm font-medium text-primary-foreground shadow-sm" aria-current="page">
+                                    {{ num }}
+                                </span>
+                            {% else %}
+                                <a href="?page={{ num }}"
+                                   class="inline-flex size-9 items-center justify-center rounded-lg border border-border bg-card text-sm text-foreground transition-colors hover:bg-secondary">
+                                    {{ num }}
+                                </a>
+                            {% endif %}
+                        {% endfor %}
+
+                        {% if notifications.has_next %}
+                            <a href="?page={{ notifications.next_page_number }}"
+                               class="inline-flex size-9 items-center justify-center rounded-lg border border-border bg-card text-sm text-foreground transition-colors hover:bg-secondary"
+                               rel="next"
+                               aria-label="下一页">
+                                <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                </svg>
+                            </a>
+                        {% else %}
+                            <span class="inline-flex size-9 items-center justify-center rounded-lg border border-border bg-card text-sm text-muted-foreground/40 cursor-not-allowed">
+                                <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                </svg>
+                            </span>
+                        {% endif %}
+                    </nav>
+                {% endif %}
+            </main>
+
+            <div class="hidden lg:block">
+                <div class="sticky top-20">
+                    {% load_sidebar user "p" %}
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-8 lg:hidden">
+            <details class="rounded-xl border border-border bg-card group">
+                <summary class="flex cursor-pointer items-center justify-between p-4 text-sm font-medium text-muted-foreground list-none [&::-webkit-details-marker]:hidden">
+                    <span>{% trans 'Discover more' %}</span>
+                    <svg class="size-4 text-muted-foreground transition-transform duration-200 group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </summary>
+                <div class="border-t border-border p-4">
+                    {% load_sidebar user "p" %}
+                </div>
+            </details>
+        </div>
+    </div>
+{% endblock %}
