@@ -15,7 +15,26 @@ class Comment(models.Model):
     author = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         verbose_name=_('author'),
-        on_delete=models.CASCADE)
+        on_delete=models.CASCADE,
+        blank=True,
+        null=True,
+        help_text=_('登录用户的评论作者'))
+    nickname = models.CharField(
+        _('昵称'),
+        max_length=100,
+        blank=True,
+        null=True,
+        help_text=_('匿名评论者的昵称'))
+    email = models.EmailField(
+        _('邮箱'),
+        blank=True,
+        null=True,
+        help_text=_('匿名评论者的邮箱'))
+    ip_address = models.GenericIPAddressField(
+        _('IP地址'),
+        blank=True,
+        null=True,
+        help_text=_('评论者的IP地址'))
     article = models.ForeignKey(
         Article,
         verbose_name=_('article'),
@@ -41,8 +60,13 @@ class Comment(models.Model):
             models.Index(fields=['is_enable', '-id'], name='idx_enable_id'),
         ]
 
+    def get_author_name(self):
+        if self.author:
+            return self.author.nickname or self.author.username
+        return self.nickname or _('匿名用户')
+
     def __str__(self):
-        return self.body
+        return f'{self.get_author_name()}: {self.body[:50]}'
 
     def get_reactions_summary(self, user=None):
         """
@@ -67,11 +91,10 @@ class Comment(models.Model):
         for reaction in reactions:
             emoji = reaction['reaction_type']
 
-            # 获取该 emoji 的所有点赞用户
             reaction_users = CommentReaction.objects.filter(
                 comment=self,
                 reaction_type=emoji
-            ).select_related('user')[:10]  # 最多显示10个用户
+            ).select_related('user')[:10]
 
             user_names = [r.user.nickname or r.user.username for r in reaction_users]
 
@@ -89,6 +112,155 @@ class Comment(models.Model):
                 ).exists()
 
         return result
+
+
+class SpamKeyword(models.Model):
+    keyword = models.CharField(
+        _('关键词'),
+        max_length=100,
+        unique=True,
+        help_text=_('垃圾评论关键词，包含这些关键词的评论将被拦截'))
+    is_active = models.BooleanField(
+        _('是否启用'),
+        default=True,
+        help_text=_('是否启用该关键词过滤'))
+    creation_time = models.DateTimeField(_('创建时间'), default=now)
+
+    class Meta:
+        verbose_name = _('垃圾关键词')
+        verbose_name_plural = _('垃圾关键词')
+        ordering = ['-creation_time']
+
+    def __str__(self):
+        return self.keyword
+
+
+class BlockedIP(models.Model):
+    ip_address = models.GenericIPAddressField(
+        _('IP地址'),
+        unique=True,
+        help_text=_('被拉黑的IP地址，来自该IP的评论将被拦截'))
+    reason = models.TextField(
+        _('拉黑原因'),
+        blank=True,
+        null=True,
+        help_text=_('拉黑该IP的原因'))
+    creation_time = models.DateTimeField(_('创建时间'), default=now)
+    expire_time = models.DateTimeField(
+        _('过期时间'),
+        blank=True,
+        null=True,
+        help_text=_('拉黑过期时间，为空表示永久拉黑'))
+
+    class Meta:
+        verbose_name = _('拉黑IP')
+        verbose_name_plural = _('拉黑IP')
+        ordering = ['-creation_time']
+
+    def __str__(self):
+        return self.ip_address
+
+
+class BlockedEmail(models.Model):
+    email = models.EmailField(
+        _('邮箱'),
+        unique=True,
+        help_text=_('被拉黑的邮箱，使用该邮箱的评论将被拦截'))
+    reason = models.TextField(
+        _('拉黑原因'),
+        blank=True,
+        null=True,
+        help_text=_('拉黑该邮箱的原因'))
+    creation_time = models.DateTimeField(_('创建时间'), default=now)
+    expire_time = models.DateTimeField(
+        _('过期时间'),
+        blank=True,
+        null=True,
+        help_text=_('拉黑过期时间，为空表示永久拉黑'))
+
+    class Meta:
+        verbose_name = _('拉黑邮箱')
+        verbose_name_plural = _('拉黑邮箱')
+        ordering = ['-creation_time']
+
+    def __str__(self):
+        return self.email
+
+
+class CommentSpamLog(models.Model):
+    SPAM_TYPE_CHOICES = [
+        ('rate_limit', _('限流拦截')),
+        ('keyword', _('关键词拦截')),
+        ('duplicate', _('重复内容拦截')),
+        ('blocked_ip', _('拉黑IP拦截')),
+        ('blocked_email', _('拉黑邮箱拦截')),
+    ]
+
+    STATUS_CHOICES = [
+        ('blocked', _('已拦截')),
+        ('released', _('已放行')),
+        ('blocked_permanently', _('已永久拉黑')),
+    ]
+
+    body = models.TextField(_('评论内容'), max_length=300)
+    nickname = models.CharField(
+        _('昵称'),
+        max_length=100,
+        blank=True,
+        null=True)
+    email = models.EmailField(
+        _('邮箱'),
+        blank=True,
+        null=True)
+    ip_address = models.GenericIPAddressField(
+        _('IP地址'),
+        blank=True,
+        null=True)
+    article = models.ForeignKey(
+        Article,
+        verbose_name=_('文章'),
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True)
+    spam_type = models.CharField(
+        _('拦截类型'),
+        max_length=50,
+        choices=SPAM_TYPE_CHOICES)
+    spam_reason = models.TextField(
+        _('拦截原因'),
+        blank=True,
+        null=True)
+    status = models.CharField(
+        _('状态'),
+        max_length=50,
+        choices=STATUS_CHOICES,
+        default='blocked')
+    creation_time = models.DateTimeField(_('创建时间'), default=now)
+    processed_time = models.DateTimeField(
+        _('处理时间'),
+        blank=True,
+        null=True)
+    processed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name=_('处理人'),
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='processed_spam_logs')
+
+    class Meta:
+        verbose_name = _('垃圾评论拦截记录')
+        verbose_name_plural = _('垃圾评论拦截记录')
+        ordering = ['-creation_time']
+        indexes = [
+            models.Index(fields=['-creation_time'], name='idx_spam_log_created'),
+            models.Index(fields=['ip_address'], name='idx_spam_log_ip'),
+            models.Index(fields=['email'], name='idx_spam_log_email'),
+            models.Index(fields=['status'], name='idx_spam_log_status'),
+        ]
+
+    def __str__(self):
+        return f'{self.get_spam_type_display()} - {self.ip_address or self.email or "未知"}'
 
 
 class CommentReaction(models.Model):

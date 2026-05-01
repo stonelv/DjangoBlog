@@ -23,6 +23,63 @@
         {% csrf_token %}
 
         <div class="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+            <!-- 匿名用户信息输入区 -->
+            {% if not user.is_authenticated %}
+            <div class="p-4 md:p-5 border-b border-border/60 bg-muted/30">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- 昵称 -->
+                    <div>
+                        <label for="{{ form.nickname.id_for_label }}" class="block text-xs font-medium text-foreground mb-1.5">
+                            昵称 <span class="text-destructive">*</span>
+                        </label>
+                        <input
+                            type="text"
+                            name="{{ form.nickname.html_name }}"
+                            id="{{ form.nickname.id_for_label }}"
+                            class="w-full rounded-lg border border-border bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            placeholder="请输入您的昵称"
+                            value="{{ form.nickname.value|default:'' }}"
+                            required
+                        >
+                        {% if form.nickname.errors %}
+                            <p class="mt-1 text-xs text-destructive">{{ form.nickname.errors }}</p>
+                        {% endif %}
+                    </div>
+                    <!-- 邮箱 -->
+                    <div>
+                        <label for="{{ form.email.id_for_label }}" class="block text-xs font-medium text-foreground mb-1.5">
+                            邮箱 <span class="text-destructive">*</span>
+                        </label>
+                        <input
+                            type="email"
+                            name="{{ form.email.html_name }}"
+                            id="{{ form.email.id_for_label }}"
+                            class="w-full rounded-lg border border-border bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                            placeholder="请输入您的邮箱（不会公开）"
+                            value="{{ form.email.value|default:'' }}"
+                            required
+                        >
+                        {% if form.email.errors %}
+                            <p class="mt-1 text-xs text-destructive">{{ form.email.errors }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+                <!-- 登录提示 -->
+                <div class="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+                    <svg class="size-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    <span>
+                        已有账号？
+                        <a href="{% url "account:login" %}?next={{ request.get_full_path }}"
+                           class="text-primary font-medium hover:underline"
+                           rel="nofollow"
+                           hx-boost="false">登录后发表</a>
+                    </span>
+                </div>
+            </div>
+            {% endif %}
+
             <!-- 评论内容 -->
             <div class="p-4 md:p-5">
                 <textarea
@@ -45,7 +102,13 @@
             </div>
 
             <!-- 隐藏字段 -->
-            <div class="hidden">{{ form.parent_comment_id }}</div>
+            <div class="hidden">
+                {{ form.parent_comment_id }}
+                {% if user.is_authenticated %}
+                    {{ form.nickname }}
+                    {{ form.email }}
+                {% endif %}
+            </div>
 
             <!-- 底部操作栏 -->
             <div class="flex items-center justify-between flex-wrap gap-3 border-t border-border px-4 md:px-5 py-3">

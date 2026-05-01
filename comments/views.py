@@ -1,26 +1,38 @@
 # Create your views here.
+import logging
+
+from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
+from django.utils.translation import gettext_lazy as _
 from django.views import View
 
 from accounts.models import BlogUser
 from blog.models import Article
-from djangoblog.base_views import AuthenticatedFormView
+from djangoblog.base_views import SecureFormView
+from .anti_spam import anti_spam_service
 from .forms import CommentForm
 from .models import Comment, CommentReaction
 
+logger = logging.getLogger(__name__)
 
-class CommentPostView(AuthenticatedFormView):
+
+class CommentPostView(SecureFormView):
     """
     评论提交视图
 
-    使用 AuthenticatedFormView 基类，自动提供：
-    - 登录验证（未登录用户会被重定向）
-    - CSRF 保护
+    使用 SecureFormView 基类，自动提供 CSRF 保护
+    支持登录用户和匿名用户评论
+    集成反垃圾检查机制
     """
     form_class = CommentForm
     template_name = 'blog/article_detail.html'
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
 
     def get(self, request, *args, **kwargs):
         article_id = self.kwargs['article_id']
@@ -32,34 +44,92 @@ class CommentPostView(AuthenticatedFormView):
         article_id = self.kwargs['article_id']
         article = get_object_or_404(Article, pk=article_id)
 
+        messages.error(
+            self.request,
+            _('评论提交失败，请检查输入信息是否正确。')
+        )
+
         return self.render_to_response({
             'form': form,
             'article': article
         })
 
+    def get_client_ip(self):
+        request = self.request
+        x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
+        if x_forwarded_for:
+            ip = x_forwarded_for.split(',')[0].strip()
+        else:
+            ip = request.META.get('REMOTE_ADDR', '')
+        return ip
+
     def form_valid(self, form):
         """提交的数据验证合法后的逻辑"""
         user = self.request.user
-        author = BlogUser.objects.get(pk=user.pk)
         article_id = self.kwargs['article_id']
         article = get_object_or_404(Article, pk=article_id)
 
         if article.comment_status == 'c' or article.status == 'c':
-            raise ValidationError("该文章评论已关闭.")
+            raise ValidationError(_("该文章评论已关闭."))
+
+        ip_address = self.get_client_ip()
+        body = form.cleaned_data.get('body', '')
+        nickname = form.cleaned_data.get('nickname', '')
+        email = form.cleaned_data.get('email', '')
+
+        is_spam, spam_reason = anti_spam_service.check_all(
+            content=body,
+            ip_address=ip_address,
+            email=email if email else None,
+            nickname=nickname if nickname else None,
+            article=article
+        )
+
+        if is_spam:
+            messages.error(
+                self.request,
+                spam_reason or _('评论提交失败，请稍后再试。')
+            )
+            return self.form_invalid(form)
+
         comment = form.save(False)
         comment.article = article
+        comment.ip_address = ip_address
+
         from djangoblog.utils import get_blog_setting
         settings = get_blog_setting()
         if not settings.comment_need_review:
             comment.is_enable = True
-        comment.author = author
 
-        if form.cleaned_data['parent_comment_id']:
-            parent_comment = Comment.objects.get(
-                pk=form.cleaned_data['parent_comment_id'])
-            comment.parent_comment = parent_comment
+        if user.is_authenticated:
+            try:
+                author = BlogUser.objects.get(pk=user.pk)
+                comment.author = author
+                comment.nickname = None
+                comment.email = None
+            except BlogUser.DoesNotExist:
+                logger.error(f'Authenticated user {user.pk} not found in BlogUser')
+                comment.author = None
+        else:
+            comment.author = None
+            comment.nickname = nickname
+            comment.email = email
+
+        if form.cleaned_data.get('parent_comment_id'):
+            try:
+                parent_comment = Comment.objects.get(
+                    pk=form.cleaned_data['parent_comment_id'])
+                comment.parent_comment = parent_comment
+            except Comment.DoesNotExist:
+                logger.warning(f'Parent comment {form.cleaned_data["parent_comment_id"]} not found')
 
         comment.save(True)
+
+        messages.success(
+            self.request,
+            _('评论提交成功！') if comment.is_enable else _('评论已提交，等待审核。')
+        )
+
         return HttpResponseRedirect(
             "%s#div-comment-%d" %
             (article.get_absolute_url(), comment.pk))
