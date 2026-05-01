@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.db.models import Max
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
@@ -136,6 +137,28 @@ close_article_commentstatus.short_description = _('Close article comments')
 open_article_commentstatus.short_description = _('Open article comments')
 
 
+class ArticleForm(forms.ModelForm):
+    """文章表单，添加系列选择字段（单选）"""
+    series = forms.ModelChoiceField(
+        queryset=Series.objects.filter(is_enable=True),
+        required=False,
+        label=_('series'),
+        help_text=_('选择文章所属的系列（一篇文章只能属于一个系列）'),
+        empty_label=_('None')
+    )
+
+    class Meta:
+        model = Article
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            series = self.instance.get_series()
+            if series:
+                self.initial['series'] = series.pk
+
+
 class ArticlelAdmin(admin.ModelAdmin):
     list_per_page = 20
     search_fields = ('body', 'title')
@@ -154,7 +177,7 @@ class ArticlelAdmin(admin.ModelAdmin):
     list_display_links = ('id', 'title')
     list_filter = ('status', 'type', 'category', 'series')
     date_hierarchy = 'creation_time'
-    filter_horizontal = ('tags', 'series')
+    filter_horizontal = ('tags',)
     exclude = ('creation_time', 'last_modify_time')
     view_on_site = True
     actions = [
@@ -163,6 +186,14 @@ class ArticlelAdmin(admin.ModelAdmin):
         close_article_commentstatus,
         open_article_commentstatus]
     raw_id_fields = ('author', 'category',)
+    fieldsets = (
+        (None, {
+            'fields': ('title', 'body', 'author', 'category', 'tags', 'series')
+        }),
+        (_('Publish Settings'), {
+            'fields': ('pub_time', 'status', 'comment_status', 'type', 'article_order', 'show_toc')
+        }),
+    )
 
     def link_to_category(self, obj):
         info = (obj.category._meta.app_label, obj.category._meta.model_name)
@@ -180,14 +211,43 @@ class ArticlelAdmin(admin.ModelAdmin):
         return '-'
     series_display.short_description = _('series')
 
+    def save_model(self, request, obj, form, change):
+        """保存文章时处理系列关系"""
+        super().save_model(request, obj, form, change)
+        
+        series = form.cleaned_data.get('series')
+        current_series_article = SeriesArticle.objects.filter(article=obj).first()
+        
+        if series:
+            if current_series_article:
+                if current_series_article.series != series:
+                    current_series_article.delete()
+                    max_order = SeriesArticle.objects.filter(series=series).aggregate(
+                        Max('order')
+                    )['order__max'] or 0
+                    SeriesArticle.objects.create(
+                        series=series,
+                        article=obj,
+                        order=max_order + 1
+                    )
+            else:
+                max_order = SeriesArticle.objects.filter(series=series).aggregate(
+                    Max('order')
+                )['order__max'] or 0
+                SeriesArticle.objects.create(
+                    series=series,
+                    article=obj,
+                    order=max_order + 1
+                )
+        else:
+            if current_series_article:
+                current_series_article.delete()
+
     def get_form(self, request, obj=None, **kwargs):
         form = super(ArticlelAdmin, self).get_form(request, obj, **kwargs)
         form.base_fields['author'].queryset = get_user_model(
         ).objects.filter(is_superuser=True)
         return form
-
-    def save_model(self, request, obj, form, change):
-        super(ArticlelAdmin, self).save_model(request, obj, form, change)
 
     def get_view_on_site_url(self, obj=None):
         if obj:
