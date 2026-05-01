@@ -62,7 +62,7 @@ class BaseModel(models.Model):
 class Series(BaseModel):
     """文章系列"""
     name = models.CharField(_('series name'), max_length=100, unique=True)
-    slug = models.SlugField(default='no-slug', max_length=60, blank=True)
+    slug = models.SlugField(default='no-slug', max_length=60, blank=True, unique=True)
     description = models.TextField(_('description'), blank=True, null=True)
     index = models.IntegerField(default=0, verbose_name=_('index'))
     is_enable = models.BooleanField(_('is enable'), default=True)
@@ -77,6 +77,23 @@ class Series(BaseModel):
 
     def get_absolute_url(self):
         return reverse('blog:series_detail', kwargs={'series_name': self.slug})
+
+    def save(self, *args, **kwargs):
+        """重写save方法，生成唯一slug"""
+        if not self.slug or self.slug == 'no-slug':
+            base_slug = slugify(self.name)
+            slug = base_slug
+            counter = 1
+            max_length = self._meta.get_field('slug').max_length
+            
+            while Series.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+                suffix = f"-{counter}"
+                slug = f"{base_slug[:max_length - len(suffix)]}{suffix}"
+                counter += 1
+            
+            self.slug = slug
+        
+        super().save(*args, **kwargs)
 
     @cache_decorator(CacheTimeout.HOUR_10)
     def get_articles(self):
@@ -93,7 +110,7 @@ class Series(BaseModel):
 
 
 class SeriesArticle(models.Model):
-    """系列与文章的关联表，支持排序"""
+    """系列与文章的关联表，支持排序（一篇文章仅属一个系列）"""
     series = models.ForeignKey(
         Series,
         verbose_name=_('series'),
@@ -104,7 +121,8 @@ class SeriesArticle(models.Model):
         'Article',
         verbose_name=_('article'),
         on_delete=models.CASCADE,
-        related_name='series_articles'
+        related_name='series_articles',
+        unique=True
     )
     order = models.IntegerField(_('order in series'), default=0)
 
@@ -119,6 +137,22 @@ class SeriesArticle(models.Model):
 
     def __str__(self):
         return f"{self.series.name} - {self.article.title} (Order: {self.order})"
+
+    def clean(self):
+        """校验：一篇文章只能属于一个系列"""
+        if self.article_id:
+            existing = SeriesArticle.objects.filter(article=self.article).exclude(pk=self.pk).first()
+            if existing:
+                raise ValidationError(
+                    _('文章 "%(article)s" 已属于系列 "%(series)s"，一篇文章只能属于一个系列。') % {
+                        'article': self.article.title,
+                        'series': existing.series.name
+                    }
+                )
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
 
 
 class Article(BaseModel):
