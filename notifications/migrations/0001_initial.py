@@ -20,7 +20,7 @@ class Migration(migrations.Migration):
             name='Notification',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('notification_type', models.CharField(choices=[('comment_reply', 'Comment Reply'), ('comment_reaction', 'Comment Reaction')], max_length=30, verbose_name='notification type')),
+                ('notification_type', models.CharField(choices=[('comment_reply', 'Comment Reply'), ('comment_reaction', 'Comment Reaction'), ('article_reaction', 'Article Reaction'), ('article_favorite', 'Article Favorite')], max_length=30, verbose_name='notification type')),
                 ('read', models.BooleanField(default=False, verbose_name='read')),
                 ('timestamp', models.DateTimeField(default=django.utils.timezone.now, verbose_name='timestamp')),
                 ('target_object_id', models.PositiveIntegerField(blank=True, null=True)),
