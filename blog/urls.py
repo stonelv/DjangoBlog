@@ -42,6 +42,14 @@ urlpatterns = [
         views.TagDetailView.as_view(),
         name='tag_detail_page'),
     path(
+        r'series.html',
+        views.SeriesListView.as_view(),
+        name='series_list'),
+    path(
+        r'series/<slug:series_name>.html',
+        views.SeriesDetailView.as_view(),
+        name='series_detail'),
+    path(
         'archives.html',
         cache_page(
             60 * 60)(

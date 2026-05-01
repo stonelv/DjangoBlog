@@ -59,6 +59,68 @@ class BaseModel(models.Model):
         pass
 
 
+class Series(BaseModel):
+    """文章系列"""
+    name = models.CharField(_('series name'), max_length=100, unique=True)
+    slug = models.SlugField(default='no-slug', max_length=60, blank=True)
+    description = models.TextField(_('description'), blank=True, null=True)
+    index = models.IntegerField(default=0, verbose_name=_('index'))
+    is_enable = models.BooleanField(_('is enable'), default=True)
+
+    class Meta:
+        ordering = ['-index', '-creation_time']
+        verbose_name = _('series')
+        verbose_name_plural = verbose_name
+
+    def __str__(self):
+        return self.name
+
+    def get_absolute_url(self):
+        return reverse('blog:series_detail', kwargs={'series_name': self.slug})
+
+    @cache_decorator(CacheTimeout.HOUR_10)
+    def get_articles(self):
+        return list(
+            SeriesArticle.objects.filter(
+                series=self,
+                article__status='p'
+            ).select_related('article').order_by('order')
+        )
+
+    @cache_decorator(CacheTimeout.HOUR_10)
+    def get_article_count(self):
+        return SeriesArticle.objects.filter(series=self, article__status='p').count()
+
+
+class SeriesArticle(models.Model):
+    """系列与文章的关联表，支持排序"""
+    series = models.ForeignKey(
+        Series,
+        verbose_name=_('series'),
+        on_delete=models.CASCADE,
+        related_name='series_articles'
+    )
+    article = models.ForeignKey(
+        'Article',
+        verbose_name=_('article'),
+        on_delete=models.CASCADE,
+        related_name='series_articles'
+    )
+    order = models.IntegerField(_('order in series'), default=0)
+
+    class Meta:
+        ordering = ['order']
+        verbose_name = _('series article')
+        verbose_name_plural = verbose_name
+        unique_together = ('series', 'article')
+        indexes = [
+            models.Index(fields=['series', 'order']),
+        ]
+
+    def __str__(self):
+        return f"{self.series.name} - {self.article.title} (Order: {self.order})"
+
+
 class Article(BaseModel):
     """文章"""
     STATUS_CHOICES = (
@@ -105,6 +167,12 @@ class Article(BaseModel):
         blank=False,
         null=False)
     tags = models.ManyToManyField('Tag', verbose_name=_('tag'), blank=True)
+    series = models.ManyToManyField(
+        Series,
+        verbose_name=_('series'),
+        through=SeriesArticle,
+        blank=True
+    )
 
     def body_to_string(self):
         return self.body
@@ -186,6 +254,92 @@ class Article(BaseModel):
         if match:
             return match.group(1)
         return ""
+
+    @cache_decorator(expiration=CacheTimeout.HOUR_10)
+    def get_series(self):
+        """
+        获取文章所属的系列（假设一篇文章只能属于一个系列）
+        :return: Series对象或None
+        """
+        series_article = SeriesArticle.objects.filter(
+            article=self,
+            series__is_enable=True
+        ).select_related('series').first()
+        return series_article.series if series_article else None
+
+    @cache_decorator(expiration=CacheTimeout.HOUR_10)
+    def get_series_info(self):
+        """
+        获取文章在系列中的详细信息
+        :return: dict 包含 series, position, total, progress_text
+        """
+        series = self.get_series()
+        if not series:
+            return None
+
+        series_articles = series.get_articles()
+        total = len(series_articles)
+        
+        position = None
+        for idx, sa in enumerate(series_articles, 1):
+            if sa.article.id == self.id:
+                position = idx
+                break
+
+        if position is None:
+            return None
+
+        return {
+            'series': series,
+            'position': position,
+            'total': total,
+            'progress_text': f'第 {position} 篇 / 共 {total} 篇',
+            'progress_percent': int((position / total) * 100) if total > 0 else 0
+        }
+
+    @cache_decorator(expiration=CacheTimeout.HOUR_10)
+    def get_series_next_article(self):
+        """
+        获取系列中的下一篇文章
+        :return: Article对象或None
+        """
+        series = self.get_series()
+        if not series:
+            return None
+
+        series_articles = series.get_articles()
+        current_idx = None
+        
+        for idx, sa in enumerate(series_articles):
+            if sa.article.id == self.id:
+                current_idx = idx
+                break
+
+        if current_idx is not None and current_idx < len(series_articles) - 1:
+            return series_articles[current_idx + 1].article
+        return None
+
+    @cache_decorator(expiration=CacheTimeout.HOUR_10)
+    def get_series_prev_article(self):
+        """
+        获取系列中的上一篇文章
+        :return: Article对象或None
+        """
+        series = self.get_series()
+        if not series:
+            return None
+
+        series_articles = series.get_articles()
+        current_idx = None
+        
+        for idx, sa in enumerate(series_articles):
+            if sa.article.id == self.id:
+                current_idx = idx
+                break
+
+        if current_idx is not None and current_idx > 0:
+            return series_articles[current_idx - 1].article
+        return None
 
 
 class Category(BaseModel):

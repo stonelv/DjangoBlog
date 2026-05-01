@@ -1,0 +1,110 @@
+{% extends 'share_layout/base.html' %}
+{% load blog_tags %}
+{% load i18n %}
+
+{% block header %}
+    <title>{{ seo_title|default:SITE_NAME }}</title>
+    <meta name="description" content="{{ seo_description|default:SITE_DESCRIPTION }}"/>
+    <meta name="keywords" content="{{ seo_keywords|default:SITE_KEYWORDS }}"/>
+{% endblock %}
+
+{% block content %}
+    <div class="mx-auto max-w-6xl px-4 py-4 lg:px-6 lg:py-6">
+        {# Main Grid #}
+        <div class="grid gap-6 lg:grid-cols-[1fr_300px]">
+            {# Main Content #}
+            <main>
+                {# Title Section #}
+                <div class="mb-6">
+                    <p class="mb-1 text-xs text-muted-foreground">{% trans 'Series' %}</p>
+                    <h2 class="flex items-center gap-2 text-xl font-bold text-foreground m-0">
+                        <span class="h-5 w-1 shrink-0 rounded-full bg-primary"></span>
+                        {% trans 'All Series' %}
+                    </h2>
+                </div>
+
+                {# Series List #}
+                {% if series_list %}
+                    <div class="flex flex-col gap-5">
+                        {% for series in series_list %}
+                            <article class="overflow-hidden rounded-xl border border-border bg-card shadow-sm hover:shadow-md transition-shadow">
+                                <div class="p-6">
+                                    <div class="flex items-start justify-between gap-4">
+                                        <div class="flex-1 min-w-0">
+                                            <h3 class="text-lg font-semibold text-foreground mb-2">
+                                                <a href="{{ series.get_absolute_url }}" 
+                                                   class="hover:text-primary transition-colors">
+                                                    {{ series.name }}
+                                                </a>
+                                            </h3>
+                                            {% if series.description %}
+                                                <p class="text-sm text-muted-foreground line-clamp-2 mb-3">
+                                                    {{ series.description }}
+                                                </p>
+                                            {% endif %}
+                                            <div class="flex items-center gap-4 text-xs text-muted-foreground">
+                                                <span class="flex items-center gap-1">
+                                                    <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                                    </svg>
+                                                    {{ series.get_article_count }} {% trans 'articles' %}
+                                                </span>
+                                                <span class="flex items-center gap-1">
+                                                    <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                                    </svg>
+                                                    {{ series.creation_time|date:"Y-m-d" }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <a href="{{ series.get_absolute_url }}" 
+                                           class="shrink-0 inline-flex items-center gap-1 text-sm font-medium text-primary hover:text-primary/80 transition-colors">
+                                            {% trans 'View Series' %}
+                                            <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                            </svg>
+                                        </a>
+                                    </div>
+                                </div>
+                            </article>
+                        {% endfor %}
+                    </div>
+
+                    {# Pagination #}
+                    {% if is_paginated %}
+                        {% load_pagination_info page_obj page_type '' %}
+                    {% endif %}
+                {% else %}
+                    <div class="text-center py-12">
+                        <svg class="mx-auto size-16 text-muted-foreground/50 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+                        </svg>
+                        <p class="text-muted-foreground">{% trans 'No series found.' %}</p>
+                    </div>
+                {% endif %}
+            </main>
+
+            {# Sidebar - Desktop #}
+            <div class="hidden lg:block">
+                <div class="sticky top-20">
+                    {% load_sidebar user "p" %}
+                </div>
+            </div>
+        </div>
+
+        {# Mobile Sidebar #}
+        <div class="mt-8 lg:hidden">
+            <details class="rounded-xl border border-border bg-card group">
+                <summary class="flex cursor-pointer items-center justify-between p-4 text-sm font-medium text-muted-foreground list-none [&::-webkit-details-marker]:hidden">
+                    <span>发现更多</span>
+                    <svg class="size-4 text-muted-foreground transition-transform duration-200 group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </summary>
+                <div class="border-t border-border p-4">
+                    {% load_sidebar user "p" %}
+                </div>
+            </details>
+        </div>
+    </div>
+{% endblock %}

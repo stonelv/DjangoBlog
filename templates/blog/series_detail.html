@@ -1,0 +1,141 @@
+{% extends 'share_layout/base.html' %}
+{% load blog_tags %}
+{% load i18n %}
+
+{% block header %}
+    <title>{{ seo_title|default:SITE_NAME }}</title>
+    <meta name="description" content="{{ seo_description|default:SITE_DESCRIPTION }}"/>
+    <meta name="keywords" content="{{ seo_keywords|default:SITE_KEYWORDS }}"/>
+{% endblock %}
+
+{% block content %}
+    <div class="mx-auto max-w-6xl px-4 py-4 lg:px-6 lg:py-6">
+        {# Main Grid #}
+        <div class="grid gap-6 lg:grid-cols-[1fr_300px]">
+            {# Main Content #}
+            <main>
+                {# Series Header #}
+                <div class="mb-6 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+                    <div class="p-6 md:p-8">
+                        <div class="flex items-center gap-2 mb-2">
+                            <a href="{% url 'blog:series_list' %}" 
+                               class="text-xs text-muted-foreground hover:text-primary transition-colors">
+                                {% trans 'Series' %}
+                            </a>
+                            <svg class="size-3 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                            </svg>
+                        </div>
+                        <h1 class="text-2xl md:text-3xl font-bold text-foreground mb-3">
+                            {{ series.name }}
+                        </h1>
+                        {% if series.description %}
+                            <p class="text-muted-foreground mb-4">
+                                {{ series.description }}
+                            </p>
+                        {% endif %}
+                        <div class="flex items-center gap-4 text-sm text-muted-foreground">
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+                                <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                </svg>
+                                {{ article_count }} {% trans 'articles' %}
+                            </span>
+                            <span class="flex items-center gap-1">
+                                <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                </svg>
+                                {{ series.creation_time|date:"Y-m-d" }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                {# Series Table of Contents #}
+                <div class="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+                    <div class="p-6 md:p-8">
+                        <h2 class="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+                            <svg class="size-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
+                            </svg>
+                            {% trans 'Table of Contents' %}
+                        </h2>
+
+                        {% if articles_with_info %}
+                            <div class="space-y-2">
+                                {% for item in articles_with_info %}
+                                    <a href="{{ item.article.get_absolute_url }}" 
+                                       class="flex items-center gap-4 p-4 rounded-lg hover:bg-secondary/50 transition-colors group">
+                                        <div class="flex-shrink-0 w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm group-hover:bg-primary group-hover:text-white transition-colors">
+                                            {{ item.position }}
+                                        </div>
+                                        <div class="flex-1 min-w-0">
+                                            <h3 class="text-sm font-medium text-foreground group-hover:text-primary transition-colors truncate">
+                                                {{ item.article.title }}
+                                            </h3>
+                                            <div class="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+                                                <span class="flex items-center gap-1">
+                                                    <svg class="size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                                    </svg>
+                                                    {{ item.article.pub_time|date:"Y-m-d" }}
+                                                </span>
+                                                <span class="flex items-center gap-1">
+                                                    <svg class="size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                                    </svg>
+                                                    {{ item.article.views }}
+                                                </span>
+                                                {% if item.article.comment_status == "o" %}
+                                                    <span class="flex items-center gap-1">
+                                                        <svg class="size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                                                        </svg>
+                                                        {{ item.article.comment_set.count }}
+                                                    </span>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                        <svg class="size-4 text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                        </svg>
+                                    </a>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <div class="text-center py-12">
+                                <svg class="mx-auto size-16 text-muted-foreground/50 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                </svg>
+                                <p class="text-muted-foreground">{% trans 'No articles in this series yet.' %}</p>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </main>
+
+            {# Sidebar - Desktop #}
+            <div class="hidden lg:block">
+                <div class="sticky top-20">
+                    {% load_sidebar user "p" %}
+                </div>
+            </div>
+        </div>
+
+        {# Mobile Sidebar #}
+        <div class="mt-8 lg:hidden">
+            <details class="rounded-xl border border-border bg-card group">
+                <summary class="flex cursor-pointer items-center justify-between p-4 text-sm font-medium text-muted-foreground list-none [&::-webkit-details-marker]:hidden">
+                    <span>发现更多</span>
+                    <svg class="size-4 text-muted-foreground transition-transform duration-200 group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </summary>
+                <div class="border-t border-border p-4">
+                    {% load_sidebar user "p" %}
+                </div>
+            </details>
+        </div>
+    </div>
+{% endblock %}

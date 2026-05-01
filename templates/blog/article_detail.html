@@ -60,6 +60,40 @@
                             {% endif %}
                         </div>
 
+                        {# Series Info #}
+                        {% if series_info %}
+                            <div class="mb-6 overflow-hidden rounded-xl border border-primary/20 bg-primary/5 p-4">
+                                <div class="flex flex-col gap-3">
+                                    <div class="flex items-center justify-between gap-4">
+                                        <div class="flex items-center gap-2">
+                                            <svg class="size-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+                                            </svg>
+                                            <span class="text-xs font-medium text-primary">{% trans 'Series' %}</span>
+                                        </div>
+                                        <span class="text-xs text-muted-foreground">
+                                            {{ series_info.progress_text }}
+                                        </span>
+                                    </div>
+                                    <a href="{{ series_info.series.get_absolute_url }}" 
+                                       class="text-sm font-semibold text-foreground hover:text-primary transition-colors">
+                                        {{ series_info.series.name }}
+                                    </a>
+                                    {# Progress Bar #}
+                                    <div class="w-full">
+                                        <div class="flex justify-between text-[10px] text-muted-foreground mb-1">
+                                            <span>{% trans 'Progress' %}</span>
+                                            <span>{{ series_info.progress_percent }}%</span>
+                                        </div>
+                                        <div class="w-full h-1.5 bg-primary/20 rounded-full overflow-hidden">
+                                            <div class="h-full bg-primary rounded-full transition-all duration-500" 
+                                                 style="width: {{ series_info.progress_percent }}%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endif %}
+
                         <div class="mb-6 h-px bg-border/60"></div>
 
                         {# Content #}
@@ -96,42 +130,99 @@
                             {% endfor %}
                         </div>
 
-                        {# Prev/Next Navigation #}
-                        {% if article.type == 'a' and next_article or prev_article %}
-                            <div class="mt-8 grid gap-4 {% if next_article and prev_article %}md:grid-cols-2{% endif %}">
-                                {% if next_article %}
-                                    <a href="{{ next_article.get_absolute_url }}" rel="prev"
-                                       class="group flex items-center gap-3 rounded-xl border border-border p-4 transition-all hover:border-primary/20 hover:bg-secondary/40">
-                                        <svg class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-                                        </svg>
-                                        <div class="flex flex-col">
-                                            <span class="text-[11px] text-muted-foreground">
-                                                上一篇
-                                            </span>
-                                            <span class="line-clamp-1 text-sm font-medium text-foreground transition-colors group-hover:text-primary">
-                                                {{ next_article.title }}
-                                            </span>
-                                        </div>
-                                    </a>
-                                {% endif %}
+                        {# Series Navigation (优先显示系列内的上一篇/下一篇) #}
+                        {% if series_info and (series_prev_article or series_next_article) %}
+                            <div class="mt-8">
+                                <div class="mb-3 flex items-center gap-2">
+                                    <svg class="size-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+                                    </svg>
+                                    <span class="text-xs font-medium text-primary">{% trans 'Series Navigation' %}</span>
+                                </div>
+                                <div class="grid gap-4 {% if series_prev_article and series_next_article %}md:grid-cols-2{% endif %}">
+                                    {% if series_prev_article %}
+                                        <a href="{{ series_prev_article.get_absolute_url }}" rel="prev"
+                                           class="group flex items-center gap-3 rounded-xl border-2 border-primary/30 bg-primary/5 p-4 transition-all hover:border-primary/50 hover:bg-primary/10">
+                                            <svg class="size-4 shrink-0 text-primary transition-colors group-hover:text-primary/80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                                            </svg>
+                                            <div class="flex flex-col min-w-0">
+                                                <span class="text-[11px] text-primary/70">
+                                                    {% trans 'Previous in Series' %}
+                                                </span>
+                                                <span class="line-clamp-1 text-sm font-medium text-foreground transition-colors group-hover:text-primary">
+                                                    {{ series_prev_article.title }}
+                                                </span>
+                                            </div>
+                                        </a>
+                                    {% endif %}
 
-                                {% if prev_article %}
-                                    <a href="{{ prev_article.get_absolute_url }}" rel="next"
-                                       class="group flex items-center justify-end gap-3 rounded-xl border border-border p-4 text-right transition-all hover:border-primary/20 hover:bg-secondary/40 {% if not next_article %}md:col-start-1 md:justify-self-end md:max-w-[50%]{% endif %}">
-                                        <div class="flex flex-col">
-                                            <span class="text-[11px] text-muted-foreground">
-                                                下一篇
-                                            </span>
-                                            <span class="line-clamp-1 text-sm font-medium text-foreground transition-colors group-hover:text-primary">
-                                                {{ prev_article.title }}
-                                            </span>
-                                        </div>
-                                        <svg class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                    {% if series_next_article %}
+                                        <a href="{{ series_next_article.get_absolute_url }}" rel="next"
+                                           class="group flex items-center justify-end gap-3 rounded-xl border-2 border-primary/30 bg-primary/5 p-4 text-right transition-all hover:border-primary/50 hover:bg-primary/10 {% if not series_prev_article %}md:col-start-1 md:justify-self-end md:max-w-[50%]{% endif %}">
+                                            <div class="flex flex-col min-w-0">
+                                                <span class="text-[11px] text-primary/70">
+                                                    {% trans 'Next in Series' %}
+                                                </span>
+                                                <span class="line-clamp-1 text-sm font-medium text-foreground transition-colors group-hover:text-primary">
+                                                    {{ series_next_article.title }}
+                                                </span>
+                                            </div>
+                                            <svg class="size-4 shrink-0 text-primary transition-colors group-hover:text-primary/80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                            </svg>
+                                        </a>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endif %}
+
+                        {# Global Prev/Next Navigation #}
+                        {% if article.type == 'a' and next_article or prev_article %}
+                            <div class="mt-8">
+                                {% if not series_info or not series_prev_article and not series_next_article %}
+                                    <div class="mb-3 flex items-center gap-2">
+                                        <svg class="size-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"/>
                                         </svg>
-                                    </a>
+                                        <span class="text-xs font-medium text-muted-foreground">{% trans 'More Articles' %}</span>
+                                    </div>
                                 {% endif %}
+                                <div class="grid gap-4 {% if next_article and prev_article %}md:grid-cols-2{% endif %}">
+                                    {% if next_article %}
+                                        <a href="{{ next_article.get_absolute_url }}" rel="prev"
+                                           class="group flex items-center gap-3 rounded-xl border border-border p-4 transition-all hover:border-primary/20 hover:bg-secondary/40">
+                                            <svg class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+                                            </svg>
+                                            <div class="flex flex-col min-w-0">
+                                                <span class="text-[11px] text-muted-foreground">
+                                                    {% trans 'Previous Article' %}
+                                                </span>
+                                                <span class="line-clamp-1 text-sm font-medium text-foreground transition-colors group-hover:text-primary">
+                                                    {{ next_article.title }}
+                                                </span>
+                                            </div>
+                                        </a>
+                                    {% endif %}
+
+                                    {% if prev_article %}
+                                        <a href="{{ prev_article.get_absolute_url }}" rel="next"
+                                           class="group flex items-center justify-end gap-3 rounded-xl border border-border p-4 text-right transition-all hover:border-primary/20 hover:bg-secondary/40 {% if not next_article %}md:col-start-1 md:justify-self-end md:max-w-[50%]{% endif %}">
+                                            <div class="flex flex-col min-w-0">
+                                                <span class="text-[11px] text-muted-foreground">
+                                                    {% trans 'Next Article' %}
+                                                </span>
+                                                <span class="line-clamp-1 text-sm font-medium text-foreground transition-colors group-hover:text-primary">
+                                                    {{ prev_article.title }}
+                                                </span>
+                                            </div>
+                                            <svg class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                            </svg>
+                                        </a>
+                                    {% endif %}
+                                </div>
                             </div>
                         {% endif %}
                     </div>

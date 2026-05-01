@@ -6,7 +6,104 @@ from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 # Register your models here.
-from .models import Article, Category, Tag, Links, SideBar, BlogSettings
+from .models import Article, Category, Tag, Links, SideBar, BlogSettings, Series, SeriesArticle
+
+
+class SeriesArticleInline(admin.TabularInline):
+    """系列文章内联编辑"""
+    model = SeriesArticle
+    extra = 1
+    raw_id_fields = ('article',)
+    ordering = ('order',)
+    verbose_name = _('series article')
+    verbose_name_plural = _('series articles')
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs.select_related('article')
+
+
+class SeriesForm(forms.ModelForm):
+    class Meta:
+        model = Series
+        fields = '__all__'
+
+
+class SeriesAdmin(admin.ModelAdmin):
+    """系列管理"""
+    form = SeriesForm
+    list_per_page = 20
+    list_display = (
+        'id',
+        'name',
+        'article_count',
+        'index',
+        'is_enable',
+        'creation_time',
+        'last_modify_time'
+    )
+    list_display_links = ('id', 'name')
+    list_filter = ('is_enable',)
+    search_fields = ('name', 'description')
+    exclude = ('slug', 'creation_time', 'last_modify_time')
+    inlines = [SeriesArticleInline]
+    actions = ['enable_series', 'disable_series']
+
+    def article_count(self, obj):
+        return obj.get_article_count()
+    article_count.short_description = _('article count')
+
+    def enable_series(self, request, queryset):
+        queryset.update(is_enable=True)
+    enable_series.short_description = _('Enable selected series')
+
+    def disable_series(self, request, queryset):
+        queryset.update(is_enable=False)
+    disable_series.short_description = _('Disable selected series')
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        from djangoblog.utils import cache
+        cache.clear()
+
+
+class SeriesArticleAdmin(admin.ModelAdmin):
+    """系列文章关联管理"""
+    list_per_page = 20
+    list_display = (
+        'id',
+        'series',
+        'article',
+        'order',
+        'article_status',
+        'article_pub_time'
+    )
+    list_display_links = ('id',)
+    list_filter = ('series',)
+    search_fields = ('series__name', 'article__title')
+    raw_id_fields = ('series', 'article')
+    ordering = ('series', 'order')
+    actions = ['reorder_articles']
+
+    def article_status(self, obj):
+        return obj.article.get_status_display()
+    article_status.short_description = _('status')
+
+    def article_pub_time(self, obj):
+        return obj.article.pub_time
+    article_pub_time.short_description = _('publish time')
+
+    def reorder_articles(self, request, queryset):
+        """重新排序选中的系列文章"""
+        from django.contrib import messages
+        series_ids = queryset.values_list('series', flat=True).distinct()
+        for series_id in series_ids:
+            articles = SeriesArticle.objects.filter(series_id=series_id).order_by('order')
+            for idx, sa in enumerate(articles):
+                sa.order = idx + 1
+                sa.save(update_fields=['order'])
+        messages.success(request, _('Articles have been reordered successfully.'))
+    reorder_articles.short_description = _('Reorder selected series articles')
 
 
 class ArticleForm(forms.ModelForm):
@@ -48,15 +145,16 @@ class ArticlelAdmin(admin.ModelAdmin):
         'title',
         'author',
         'link_to_category',
+        'series_display',
         'creation_time',
         'views',
         'status',
         'type',
         'article_order')
     list_display_links = ('id', 'title')
-    list_filter = ('status', 'type', 'category')
+    list_filter = ('status', 'type', 'category', 'series')
     date_hierarchy = 'creation_time'
-    filter_horizontal = ('tags',)
+    filter_horizontal = ('tags', 'series')
     exclude = ('creation_time', 'last_modify_time')
     view_on_site = True
     actions = [
@@ -72,6 +170,15 @@ class ArticlelAdmin(admin.ModelAdmin):
         return format_html(u'<a href="%s">%s</a>' % (link, obj.category.name))
 
     link_to_category.short_description = _('category')
+
+    def series_display(self, obj):
+        series = obj.get_series()
+        if series:
+            info = (series._meta.app_label, series._meta.model_name)
+            link = reverse('admin:%s_%s_change' % info, args=(series.id,))
+            return format_html(u'<a href="%s">%s</a>' % (link, series.name))
+        return '-'
+    series_display.short_description = _('series')
 
     def get_form(self, request, obj=None, **kwargs):
         form = super(ArticlelAdmin, self).get_form(request, obj, **kwargs)
