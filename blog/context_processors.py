@@ -48,6 +48,8 @@ def seo_processor(requests):
             "GLOBAL_FOOTER": setting.global_footer,
             "COMMENT_NEED_REVIEW": setting.comment_need_review,
             "COLOR_SCHEME": setting.color_scheme,
+            "TOC_POLICY": setting.toc_policy,
+            "SHOW_READING_PROGRESS": setting.show_reading_progress,
         }
         cache.set(key, value, 60 * 60 * 10)
         return value
