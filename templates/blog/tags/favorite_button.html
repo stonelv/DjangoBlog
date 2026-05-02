@@ -26,7 +26,7 @@
         </button>
     {% else %}
         <a 
-            href="{% url 'accounts:login' %}?next={{ article.get_absolute_url }}"
+            href="{% url 'account:login' %}?next={{ article.get_absolute_url }}"
             class="inline-flex items-center gap-1.5 rounded-lg bg-secondary px-3 py-1.5 text-sm font-medium text-muted-foreground transition-all hover:bg-secondary/80 hover:text-foreground"
             hx-boost="false"
         >

@@ -194,14 +194,14 @@
                     </a>
                 </li>
                 <li>
-                    <a href="{% url 'accounts:logout' %}" rel="nofollow" hx-boost="false"
+                    <a href="{% url 'account:logout' %}" rel="nofollow" hx-boost="false"
                        class="block rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-secondary hover:text-primary">
                         {% trans 'logout' %}
                     </a>
                 </li>
             {% else %}
                 <li>
-                    <a href="{% url 'accounts:login' %}" rel="nofollow" hx-boost="false"
+                    <a href="{% url 'account:login' %}" rel="nofollow" hx-boost="false"
                        class="block rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-secondary hover:text-primary">
                         {% trans 'login' %}
                     </a>

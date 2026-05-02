@@ -72,7 +72,7 @@
 
                                         {# Summary #}
                                         {% if article.body %}
-                                            {% load_article_summary article %}
+                                            {% render_article_content article True %}
                                         {% endif %}
 
                                         {# Tags & Actions #}
