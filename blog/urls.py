@@ -59,4 +59,8 @@ urlpatterns = [
         r'clean',
         views.clean_cache_view,
         name='clean'),
+    path(
+        r'dashboard/',
+        views.dashboard_view,
+        name='dashboard'),
 ]

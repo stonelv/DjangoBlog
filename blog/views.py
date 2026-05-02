@@ -3,6 +3,9 @@ import os
 import uuid
 
 from django.conf import settings
+from django.contrib.admin.views.decorators import staff_member_required
+from django.db import models
+from django.db.models import Count, Sum
 from django.core.paginator import Paginator
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404
@@ -406,3 +409,60 @@ from djangoblog.error_views import (
 def clean_cache_view(request):
     cache.clear()
     return HttpResponse('ok')
+
+
+@staff_member_required(login_url='account:login')
+def dashboard_view(request):
+    """
+    博客后台管理仪表板视图
+    展示核心运营数据：文章数量、分类分布、月度发文趋势
+    """
+    from django.utils import timezone
+    from comments.models import Comment
+
+    total_articles = Article.objects.all().count()
+    published_articles = Article.objects.filter(status='p').count()
+    draft_articles = Article.objects.filter(status='d').count()
+    
+    views_result = Article.objects.aggregate(total_views=Sum('views'))
+    total_views = views_result['total_views'] or 0
+
+    category_distribution = list(Category.objects.annotate(
+        article_count=Count('article', filter=models.Q(article__status='p'))
+    ).values('name', 'article_count'))
+
+    now = timezone.now()
+    monthly_trend = []
+    for i in range(11, -1, -1):
+        year = now.year - (1 if now.month - i <= 0 else 0)
+        month = (now.month - i - 1) % 12 + 1
+        count = Article.objects.filter(
+            pub_time__year=year,
+            pub_time__month=month,
+            status='p'
+        ).count()
+        monthly_trend.append({
+            'month': f"{year}-{month:02d}",
+            'month_name': f"{month}月",
+            'count': count
+        })
+
+    total_comments = Comment.objects.filter(is_enable=True).count()
+    pending_comments = Comment.objects.filter(is_enable=False).count()
+
+    recent_articles = Article.objects.filter(
+        status='p'
+    ).select_related('category').order_by('-pub_time')[:5]
+
+    context = {
+        'total_articles': total_articles,
+        'published_articles': published_articles,
+        'draft_articles': draft_articles,
+        'total_views': total_views,
+        'category_distribution': category_distribution,
+        'monthly_trend': monthly_trend,
+        'total_comments': total_comments,
+        'pending_comments': pending_comments,
+        'recent_articles': recent_articles,
+    }
+    return render(request, 'blog/dashboard.html', context)
