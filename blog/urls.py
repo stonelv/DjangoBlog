@@ -59,4 +59,12 @@ urlpatterns = [
         r'clean',
         views.clean_cache_view,
         name='clean'),
+    path(
+        r'donation/create',
+        views.DonationCreateView.as_view(),
+        name='donation_create'),
+    path(
+        r'donation/<int:donation_id>/confirm',
+        views.DonationConfirmView.as_view(),
+        name='donation_confirm'),
 ]

@@ -4,7 +4,8 @@ import uuid
 
 from django.conf import settings
 from django.core.paginator import Paginator
-from django.http import HttpResponse, HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
+from django.views import View
 from django.shortcuts import get_object_or_404
 from django.shortcuts import render
 from django.templatetags.static import static
@@ -15,7 +16,7 @@ from django.views.generic.detail import DetailView
 from django.views.generic.list import ListView
 from haystack.views import SearchView
 
-from blog.models import Article, Category, LinkShowType, Links, Tag
+from blog.models import Article, Category, LinkShowType, Links, Tag, DonationRecord
 from comments.forms import CommentForm
 from djangoblog.plugin_manage import hooks
 from djangoblog.plugin_manage.hook_constants import ARTICLE_CONTENT_HOOK_NAME
@@ -406,3 +407,120 @@ from djangoblog.error_views import (
 def clean_cache_view(request):
     cache.clear()
     return HttpResponse('ok')
+
+
+class DonationCreateView(View):
+    """
+    创建打赏记录的 API 视图
+    POST /donation/create - 创建打赏记录
+    """
+
+    def post(self, request):
+        try:
+            import json
+            try:
+                data = json.loads(request.body)
+            except json.JSONDecodeError:
+                data = request.POST
+
+            article_id = data.get('article_id')
+            amount = data.get('amount')
+            method = data.get('method', 'wechat')
+            nickname = data.get('nickname', '')
+            message = data.get('message', '')
+
+            blog_setting = get_blog_setting()
+            if not blog_setting.enable_donation:
+                return JsonResponse({
+                    'success': False,
+                    'error': 'Donation feature is not enabled'
+                }, status=400)
+
+            article = None
+            if article_id:
+                try:
+                    article = Article.objects.get(pk=article_id, status='p')
+                except Article.DoesNotExist:
+                    return JsonResponse({
+                        'success': False,
+                        'error': 'Article not found'
+                    }, status=404)
+
+            valid_methods = [choice[0] for choice in DonationRecord.DONATION_METHOD_CHOICES]
+            if method not in valid_methods:
+                return JsonResponse({
+                    'success': False,
+                    'error': 'Invalid payment method'
+                }, status=400)
+
+            donation = DonationRecord(
+                article=article,
+                method=method,
+                status='pending',
+                ip_address=request.META.get('REMOTE_ADDR', ''),
+                user_agent=request.META.get('HTTP_USER_AGENT', '')
+            )
+
+            if amount:
+                try:
+                    donation.amount = float(amount)
+                except (ValueError, TypeError):
+                    pass
+
+            if nickname:
+                donation.nickname = str(nickname)[:100]
+
+            if message:
+                donation.message = str(message)[:500]
+
+            donation.save()
+
+            return JsonResponse({
+                'success': True,
+                'donation_id': donation.id,
+                'message': 'Donation record created successfully'
+            })
+
+        except Exception as e:
+            logger.error(f'Error creating donation record: {str(e)}', exc_info=True)
+            return JsonResponse({
+                'success': False,
+                'error': 'Internal server error'
+            }, status=500)
+
+
+class DonationConfirmView(View):
+    """
+    确认打赏的 API 视图（仅供后台管理使用）
+    POST /donation/<donation_id>/confirm - 确认打赏
+    """
+
+    def post(self, request, donation_id):
+        if not request.user.is_superuser:
+            return JsonResponse({
+                'success': False,
+                'error': 'Permission denied'
+            }, status=403)
+
+        try:
+            donation = DonationRecord.objects.get(pk=donation_id)
+            donation.status = 'confirmed'
+            donation.last_modify_time = timezone.now()
+            donation.save()
+
+            return JsonResponse({
+                'success': True,
+                'message': 'Donation confirmed successfully'
+            })
+
+        except DonationRecord.DoesNotExist:
+            return JsonResponse({
+                'success': False,
+                'error': 'Donation record not found'
+            }, status=404)
+        except Exception as e:
+            logger.error(f'Error confirming donation: {str(e)}', exc_info=True)
+            return JsonResponse({
+                'success': False,
+                'error': 'Internal server error'
+            }, status=500)
