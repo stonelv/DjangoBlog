@@ -1,0 +1,177 @@
+{% extends 'share_layout/base.html' %}
+{% load blog_tags %}
+{% load i18n %}
+
+{% block header %}
+    <title>{{ seo_title|default:SITE_NAME }}</title>
+    <meta name="description" content="{{ seo_description|default:SITE_DESCRIPTION }}"/>
+    <meta name="keywords" content="{{ seo_keywords|default:SITE_KEYWORDS }}"/>
+{% endblock %}
+
+{% block content %}
+    <div class="mx-auto max-w-6xl px-4 py-4 lg:px-6 lg:py-6">
+        {# Main Grid #}
+        <div class="grid gap-6 lg:grid-cols-[1fr_300px]">
+            {# Main Content #}
+            <main>
+                {# Title Section #}
+                <div class="mb-6">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="mb-1 text-xs text-muted-foreground">{% trans 'Account' %}</p>
+                            <h2 class="flex items-center gap-2 text-xl font-bold text-foreground m-0">
+                                <span class="h-5 w-1 shrink-0 rounded-full bg-primary"></span>
+                                {% trans 'My Favorites' %}
+                            </h2>
+                        </div>
+                        <a href="{% url 'blog:user_profile' %}"
+                           class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
+                            <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                            </svg>
+                            <span>{% trans 'Back to Profile' %}</span>
+                        </a>
+                    </div>
+                </div>
+
+                {# Article List #}
+                {% if article_list %}
+                    <div class="flex flex-col gap-5">
+                        {% for article in article_list %}
+                            <div class="overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all hover:border-primary/20 hover:shadow-md">
+                                <div class="p-5">
+                                    <div class="flex flex-col gap-3">
+                                        {# Title #}
+                                        <h3 class="m-0 text-lg font-semibold leading-tight">
+                                            <a href="{{ article.get_absolute_url }}"
+                                               class="text-foreground transition-colors hover:text-primary">
+                                                {{ article.title }}
+                                            </a>
+                                        </h3>
+
+                                        {# Meta Info #}
+                                        <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                                            <a href="{{ article.category.get_absolute_url }}"
+                                               class="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary transition-colors hover:bg-primary/20">
+                                                {{ article.category.name }}
+                                            </a>
+                                            <span class="flex items-center gap-1">
+                                                <svg class="size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                                </svg>
+                                                {{ article.pub_time|date:"Y-m-d" }}
+                                            </span>
+                                            <span class="flex items-center gap-1">
+                                                <svg class="size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                                </svg>
+                                                {{ article.views }}
+                                            </span>
+                                        </div>
+
+                                        {# Summary #}
+                                        {% if article.body %}
+                                            {% load_article_summary article %}
+                                        {% endif %}
+
+                                        {# Tags & Actions #}
+                                        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/40">
+                                            {# Tags #}
+                                            {% if article.tags.all %}
+                                                <div class="flex flex-wrap items-center gap-1.5">
+                                                    {% for tag in article.tags.all %}
+                                                        <a href="{{ tag.get_absolute_url }}"
+                                                           class="inline-flex items-center rounded-md bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-primary">
+                                                            {{ tag.name }}
+                                                        </a>
+                                                    {% endfor %}
+                                                </div>
+                                            {% endif %}
+
+                                            {# Actions #}
+                                            <div class="flex items-center gap-2">
+                                                {# Unfavorite Button #}
+                                                <button 
+                                                    hx-post="{% url 'blog:favorite_toggle' article.id %}"
+                                                    hx-target="closest .bg-card"
+                                                    hx-swap="outerHTML swap:0.3s"
+                                                    class="inline-flex items-center gap-1 rounded-lg bg-red-50 dark:bg-red-900/20 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 transition-colors hover:bg-red-100 dark:hover:bg-red-900/30"
+                                                >
+                                                    <svg class="size-3.5" fill="currentColor" viewBox="0 0 24 24">
+                                                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                                                    </svg>
+                                                    <span>{% trans 'Unfavorite' %}</span>
+                                                </button>
+
+                                                {# Read More #}
+                                                <a href="{{ article.get_absolute_url }}"
+                                                   class="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:opacity-90">
+                                                    <span>{% trans 'Read More' %}</span>
+                                                    <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                                    </svg>
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    {# Pagination #}
+                    {% if is_paginated %}
+                        <div class="mt-8">
+                            {% load_pagination_info page_obj page_type tag_name %}
+                        </div>
+                    {% endif %}
+                {% else %}
+                    {# Empty State #}
+                    <div class="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+                        <div class="p-12 text-center">
+                            <div class="mx-auto size-20 rounded-full bg-muted/40 flex items-center justify-center mb-4">
+                                <svg class="size-10 text-muted-foreground/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+                                </svg>
+                            </div>
+                            <h3 class="text-lg font-semibold text-foreground mb-2">{% trans 'No favorites yet' %}</h3>
+                            <p class="text-sm text-muted-foreground mb-6">
+                                {% trans 'You haven\'t favorited any articles yet. Browse the blog and save articles you like!' %}
+                            </p>
+                            <a href="{% url 'blog:index' %}"
+                               class="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:opacity-90">
+                                <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+                                </svg>
+                                <span>{% trans 'Browse Articles' %}</span>
+                            </a>
+                        </div>
+                    </div>
+                {% endif %}
+            </main>
+
+            {# Sidebar - Desktop: fixed right column #}
+            <div class="hidden lg:block">
+                <div class="sticky top-20">
+                    {% load_sidebar user "p" %}
+                </div>
+            </div>
+        </div>
+
+        {# Mobile Sidebar - collapsible accordion on small screens #}
+        <div class="mt-8 lg:hidden">
+            <details class="rounded-xl border border-border bg-card group">
+                <summary class="flex cursor-pointer items-center justify-between p-4 text-sm font-medium text-muted-foreground list-none [&::-webkit-details-marker]:hidden">
+                    <span>发现更多</span>
+                    <svg class="size-4 text-muted-foreground transition-transform duration-200 group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </summary>
+                <div class="border-t border-border p-4">
+                    {% load_sidebar user "p" %}
+                </div>
+            </details>
+        </div>
+    </div>
+{% endblock %}

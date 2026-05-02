@@ -406,3 +406,155 @@ from djangoblog.error_views import (
 def clean_cache_view(request):
     cache.clear()
     return HttpResponse('ok')
+
+
+# ===== 收藏功能视图 =====
+from django.http import JsonResponse
+from django.views import View
+from django.views.decorators.http import require_POST
+from django.contrib.auth.decorators import login_required
+from django.utils.decorators import method_decorator
+from django.shortcuts import redirect
+from django.urls import reverse
+from django.core.paginator import Paginator
+
+from blog.models import Article, Favorite
+
+
+class FavoriteToggleView(View):
+    """
+    收藏/取消收藏视图
+    POST 请求用于切换收藏状态
+    GET 请求（HTMX）用于返回更新后的按钮 HTML
+    """
+
+    @method_decorator(login_required)
+    def post(self, request, article_id):
+        """
+        切换收藏状态（API 方式）
+        """
+        article = get_object_or_404(Article, id=article_id, status='p')
+        
+        favorite, created = Favorite.objects.get_or_create(
+            user=request.user,
+            article=article
+        )
+        
+        if not created:
+            favorite.delete()
+            is_favorited = False
+            action = 'removed'
+        else:
+            is_favorited = True
+            action = 'added'
+        
+        favorite_count = article.get_favorite_count()
+        
+        if request.headers.get('HX-Request'):
+            return render(request, 'blog/tags/favorite_button.html', {
+                'article': article,
+                'is_favorited': is_favorited,
+                'favorite_count': favorite_count
+            })
+        
+        return JsonResponse({
+            'success': True,
+            'action': action,
+            'is_favorited': is_favorited,
+            'favorite_count': favorite_count
+        })
+
+    @method_decorator(login_required)
+    def get(self, request, article_id):
+        """
+        获取收藏状态（用于 HTMX 渲染按钮）
+        """
+        article = get_object_or_404(Article, id=article_id, status='p')
+        is_favorited = article.is_favorited_by(request.user)
+        favorite_count = article.get_favorite_count()
+        
+        return render(request, 'blog/tags/favorite_button.html', {
+            'article': article,
+            'is_favorited': is_favorited,
+            'favorite_count': favorite_count
+        })
+
+
+class UserFavoritesView(ArticleListView):
+    """
+    用户收藏列表页面（个人中心）
+    """
+    template_name = 'blog/user_favorites.html'
+    page_type = '我的收藏'
+    link_type = LinkShowType.I
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect(f"{reverse('accounts:login')}?next={request.path}")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_queryset_data(self):
+        return Article.objects.filter(
+            favorited_by__user=self.request.user,
+            status='p'
+        ).select_related(
+            'author', 'category'
+        ).prefetch_related(
+            'tags'
+        ).order_by('-favorite__created_at')
+
+    def get_queryset_cache_key(self):
+        return f'user_favorites_{self.request.user.id}_{self.page_number}'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['page_type'] = self.page_type
+        context['tag_name'] = self.page_type
+        
+        blog_setting = get_blog_setting()
+        article_count = self.get_queryset().count()
+        context['seo_title'] = f"我的收藏 | {blog_setting.site_name}"
+        context['seo_description'] = f"查看我的收藏文章，共 {article_count} 篇。"
+        context['seo_keywords'] = f"收藏, {blog_setting.site_keywords}"
+        
+        return context
+
+
+class UserProfileView(ArticleListView):
+    """
+    用户个人中心页面
+    显示用户信息和操作入口
+    """
+    template_name = 'blog/user_profile.html'
+    page_type = '个人中心'
+    link_type = LinkShowType.I
+    paginate_by = None
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect(f"{reverse('accounts:login')}?next={request.path}")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_queryset_data(self):
+        return Article.objects.none()
+
+    def get_queryset_cache_key(self):
+        return None
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['page_type'] = self.page_type
+        context['tag_name'] = self.page_type
+        
+        user = self.request.user
+        context['favorite_count'] = user.favorites.count()
+        context['article_count'] = Article.objects.filter(
+            author=user, status='p'
+        ).count()
+        
+        blog_setting = get_blog_setting()
+        context['seo_title'] = f"个人中心 | {blog_setting.site_name}"
+        context['seo_description'] = f"管理您的账户和收藏。"
+        context['seo_keywords'] = f"个人中心, {blog_setting.site_keywords}"
+        
+        return context

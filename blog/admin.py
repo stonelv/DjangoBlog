@@ -6,7 +6,7 @@ from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 # Register your models here.
-from .models import Article, Category, Tag, Links, SideBar, BlogSettings
+from .models import Article, Category, Tag, Links, SideBar, BlogSettings, Favorite
 
 
 class ArticleForm(forms.ModelForm):
@@ -141,3 +141,24 @@ class BlogSettingsAdmin(admin.ModelAdmin):
         from djangoblog.utils import cache
         cache.clear()
         self.message_user(request, '设置已保存，缓存已清除')
+
+
+class FavoriteAdmin(admin.ModelAdmin):
+    list_per_page = 20
+    list_display = (
+        'id',
+        'user',
+        'article',
+        'created_at',
+    )
+    list_display_links = ('id', 'user')
+    list_filter = ('created_at',)
+    date_hierarchy = 'created_at'
+    raw_id_fields = ('user', 'article',)
+    readonly_fields = ('created_at',)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('user', 'article')
+
+
+admin.site.register(Favorite, FavoriteAdmin)

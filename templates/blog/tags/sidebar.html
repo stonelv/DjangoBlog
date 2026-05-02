@@ -182,14 +182,26 @@
             </li>
             {% if user.is_authenticated %}
                 <li>
-                    <a href="{% url 'account:logout' %}" rel="nofollow" hx-boost="false"
+                    <a href="{% url 'blog:user_profile' %}" rel="nofollow" hx-boost="false"
+                       class="block rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-secondary hover:text-primary">
+                        {% trans 'Personal Center' %}
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'blog:user_favorites' %}" rel="nofollow" hx-boost="false"
+                       class="block rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-secondary hover:text-primary">
+                        {% trans 'My Favorites' %}
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'accounts:logout' %}" rel="nofollow" hx-boost="false"
                        class="block rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-secondary hover:text-primary">
                         {% trans 'logout' %}
                     </a>
                 </li>
             {% else %}
                 <li>
-                    <a href="{% url 'account:login' %}" rel="nofollow" hx-boost="false"
+                    <a href="{% url 'accounts:login' %}" rel="nofollow" hx-boost="false"
                        class="block rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-secondary hover:text-primary">
                         {% trans 'login' %}
                     </a>
