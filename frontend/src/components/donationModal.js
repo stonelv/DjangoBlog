@@ -1,6 +1,7 @@
 /**
  * 打赏弹窗组件
  * 显示打赏二维码，支持微信和支付宝切换
+ * 支持交易流水号输入或上传支付凭证图片
  */
 export default function donationModal() {
   return {
@@ -14,6 +15,13 @@ export default function donationModal() {
     showError: false,
     errorMessage: '',
     articleId: null,
+    
+    proofType: 'transaction_id',
+    transactionId: '',
+    proofImage: null,
+    proofImagePreview: '',
+    proofImageName: '',
+    showValidationError: false,
 
     init() {
       this.$nextTick(() => {
@@ -37,6 +45,7 @@ export default function donationModal() {
       this.showModal = true;
       this.showSuccess = false;
       this.showError = false;
+      this.showValidationError = false;
       document.body.style.overflow = 'hidden';
     },
 
@@ -44,6 +53,7 @@ export default function donationModal() {
       this.showModal = false;
       this.showSuccess = false;
       this.showError = false;
+      this.showValidationError = false;
       document.body.style.overflow = '';
       this.resetForm();
     },
@@ -52,6 +62,9 @@ export default function donationModal() {
       this.amount = '';
       this.nickname = '';
       this.message = '';
+      this.transactionId = '';
+      this.proofType = 'transaction_id';
+      this.clearImage();
       this.isSubmitting = false;
       this.errorMessage = '';
     },
@@ -60,8 +73,67 @@ export default function donationModal() {
       this.paymentMethod = method;
     },
 
+    selectProofType(type) {
+      this.proofType = type;
+      this.showValidationError = false;
+    },
+
+    handleFileSelect(event) {
+      const file = event.target.files && event.target.files[0];
+      if (file) {
+        this.proofImage = file;
+        this.proofImageName = file.name;
+        
+        if (file.type.indexOf('image') === 0) {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            this.proofImagePreview = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        }
+        
+        this.showValidationError = false;
+      }
+    },
+
+    clearImage() {
+      this.proofImage = null;
+      this.proofImagePreview = '';
+      this.proofImageName = '';
+      
+      const input = this.$refs && this.$refs.proofImageInput;
+      if (input) {
+        input.value = '';
+      }
+    },
+
+    validateForm() {
+      this.showValidationError = false;
+      
+      if (this.proofType === 'transaction_id') {
+        if (!this.transactionId || !this.transactionId.trim()) {
+          this.showValidationError = true;
+          return false;
+        }
+      } else if (this.proofType === 'image') {
+        if (!this.proofImage) {
+          this.showValidationError = true;
+          return false;
+        }
+      } else {
+        this.showValidationError = true;
+        return false;
+      }
+      
+      return true;
+    },
+
     async submitDonation() {
       if (this.isSubmitting) {
+        return;
+      }
+
+      if (!this.validateForm()) {
         return;
       }
 
@@ -79,29 +151,65 @@ export default function donationModal() {
           return;
         }
 
-        const payload = {
-          article_id: this.articleId || null,
-          method: this.paymentMethod,
-        };
+        let response;
+        
+        if (this.proofType === 'image' && this.proofImage) {
+          const formData = new FormData();
+          
+          formData.append('proof_type', 'image');
+          formData.append('proof_image', this.proofImage);
+          formData.append('method', this.paymentMethod);
+          
+          if (this.articleId) {
+            formData.append('article_id', this.articleId);
+          }
+          
+          if (this.amount && parseFloat(this.amount) > 0) {
+            formData.append('amount', this.amount);
+          }
+          
+          if (this.nickname && this.nickname.trim()) {
+            formData.append('nickname', this.nickname.trim());
+          }
+          
+          if (this.message && this.message.trim()) {
+            formData.append('message', this.message.trim());
+          }
 
-        if (this.amount && parseFloat(this.amount) > 0) {
-          payload.amount = parseFloat(this.amount);
-        }
-        if (this.nickname && this.nickname.trim()) {
-          payload.nickname = this.nickname.trim();
-        }
-        if (this.message && this.message.trim()) {
-          payload.message = this.message.trim();
-        }
+          response = await fetch('/donation/create', {
+            method: 'POST',
+            headers: {
+              'X-CSRFToken': csrfToken,
+            },
+            body: formData,
+          });
+        } else {
+          const payload = {
+            article_id: this.articleId || null,
+            method: this.paymentMethod,
+            proof_type: 'transaction_id',
+            transaction_id: this.transactionId.trim(),
+          };
 
-        const response = await fetch('/donation/create', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': csrfToken,
-          },
-          body: JSON.stringify(payload),
-        });
+          if (this.amount && parseFloat(this.amount) > 0) {
+            payload.amount = parseFloat(this.amount);
+          }
+          if (this.nickname && this.nickname.trim()) {
+            payload.nickname = this.nickname.trim();
+          }
+          if (this.message && this.message.trim()) {
+            payload.message = this.message.trim();
+          }
+
+          response = await fetch('/donation/create', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRFToken': csrfToken,
+            },
+            body: JSON.stringify(payload),
+          });
+        }
 
         const data = await response.json();
 

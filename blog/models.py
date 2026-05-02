@@ -468,6 +468,28 @@ class DonationRecord(models.Model):
         null=True,
         blank=True,
         help_text='打赏人留言（可选）')
+    transaction_id = models.CharField(
+        '交易流水号',
+        max_length=100,
+        null=True,
+        blank=True,
+        help_text='支付交易流水号或凭证编号（用于校验支付）')
+    proof_image = models.ImageField(
+        '支付凭证图片',
+        upload_to='donation/proof/',
+        null=True,
+        blank=True,
+        help_text='转账截图或支付凭证图片')
+    proof_type = models.CharField(
+        '凭证类型',
+        max_length=20,
+        choices=[
+            ('transaction_id', '交易流水号'),
+            ('image', '凭证图片'),
+        ],
+        null=True,
+        blank=True,
+        help_text='用户提供的凭证类型')
     status = models.CharField(
         '状态',
         max_length=20,
