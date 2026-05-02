@@ -162,19 +162,52 @@ class DonationRecordAdmin(admin.ModelAdmin):
         'nickname',
         'amount',
         'method',
+        'proof_type_display',
+        'transaction_id',
+        'proof_image_preview',
         'article_link',
         'status',
         'creation_time',
         'ip_address',
     )
     list_display_links = ('id', 'nickname')
-    list_filter = ('status', 'method', 'creation_time')
-    search_fields = ('nickname', 'message', 'ip_address', 'article__title')
+    list_filter = ('status', 'method', 'proof_type', 'creation_time')
+    search_fields = ('nickname', 'message', 'ip_address', 'article__title', 'transaction_id')
     date_hierarchy = 'creation_time'
     readonly_fields = ('creation_time', 'last_modify_time', 'ip_address', 'user_agent')
     exclude = ('last_modify_time',)
     actions = [confirm_donation, cancel_donation]
     raw_id_fields = ('article',)
+    fieldsets = (
+        (None, {
+            'fields': ('article', 'amount', 'method', 'status')
+        }),
+        ('打赏人信息', {
+            'fields': ('nickname', 'message', 'ip_address', 'user_agent')
+        }),
+        ('支付凭证', {
+            'fields': ('proof_type', 'transaction_id', 'proof_image')
+        }),
+        ('时间信息', {
+            'fields': ('creation_time',)
+        }),
+    )
+
+    def proof_type_display(self, obj):
+        return obj.get_proof_type_display() if obj.proof_type else '-'
+
+    proof_type_display.short_description = '凭证类型'
+    proof_type_display.admin_order_field = 'proof_type'
+
+    def proof_image_preview(self, obj):
+        if obj.proof_image:
+            return format_html(
+                u'<a href="%s" target="_blank"><img src="%s" style="max-width: 50px; max-height: 50px;"/></a>' %
+                (obj.proof_image.url, obj.proof_image.url)
+            )
+        return '-'
+
+    proof_image_preview.short_description = '凭证图片'
 
     def article_link(self, obj):
         if obj.article:

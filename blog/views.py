@@ -413,27 +413,37 @@ class DonationCreateView(View):
     """
     创建打赏记录的 API 视图
     POST /donation/create - 创建打赏记录
+    支持 multipart/form-data 格式（用于文件上传）和 application/json 格式
     """
 
     def post(self, request):
         try:
             import json
-            try:
-                data = json.loads(request.body)
-            except json.JSONDecodeError:
+            content_type = request.content_type or ''
+            
+            if content_type.startswith('multipart/form-data'):
                 data = request.POST
+                proof_image = request.FILES.get('proof_image')
+            else:
+                try:
+                    data = json.loads(request.body)
+                except json.JSONDecodeError:
+                    data = request.POST
+                proof_image = None
 
             article_id = data.get('article_id')
             amount = data.get('amount')
             method = data.get('method', 'wechat')
             nickname = data.get('nickname', '')
             message = data.get('message', '')
+            transaction_id = data.get('transaction_id', '')
+            proof_type = data.get('proof_type', '')
 
             blog_setting = get_blog_setting()
             if not blog_setting.enable_donation:
                 return JsonResponse({
                     'success': False,
-                    'error': 'Donation feature is not enabled'
+                    'error': '打赏功能未开启'
                 }, status=400)
 
             article = None
@@ -443,14 +453,73 @@ class DonationCreateView(View):
                 except Article.DoesNotExist:
                     return JsonResponse({
                         'success': False,
-                        'error': 'Article not found'
+                        'error': '文章不存在'
                     }, status=404)
 
             valid_methods = [choice[0] for choice in DonationRecord.DONATION_METHOD_CHOICES]
             if method not in valid_methods:
                 return JsonResponse({
                     'success': False,
-                    'error': 'Invalid payment method'
+                    'error': '无效的支付方式'
+                }, status=400)
+
+            has_proof = False
+            
+            if proof_type == 'transaction_id':
+                if not transaction_id or not transaction_id.strip():
+                    return JsonResponse({
+                        'success': False,
+                        'error': '请输入交易流水号'
+                    }, status=400)
+                
+                transaction_id = transaction_id.strip()
+                
+                if len(transaction_id) < 5:
+                    return JsonResponse({
+                        'success': False,
+                        'error': '交易流水号格式不正确，长度至少为5个字符'
+                    }, status=400)
+                
+                if len(transaction_id) > 100:
+                    return JsonResponse({
+                        'success': False,
+                        'error': '交易流水号长度不能超过100个字符'
+                    }, status=400)
+                
+                if not transaction_id.replace('-', '').replace('_', '').isalnum():
+                    return JsonResponse({
+                        'success': False,
+                        'error': '交易流水号格式不正确，只能包含字母、数字、下划线和连字符'
+                    }, status=400)
+                
+                has_proof = True
+                
+            elif proof_type == 'image':
+                if not proof_image:
+                    return JsonResponse({
+                        'success': False,
+                        'error': '请上传支付凭证图片'
+                    }, status=400)
+                
+                valid_image_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']
+                if proof_image.content_type not in valid_image_types:
+                    return JsonResponse({
+                        'success': False,
+                        'error': '图片格式不正确，支持 JPG、PNG、GIF、WEBP 格式'
+                    }, status=400)
+                
+                max_size = 10 * 1024 * 1024
+                if proof_image.size > max_size:
+                    return JsonResponse({
+                        'success': False,
+                        'error': '图片大小不能超过 10MB'
+                    }, status=400)
+                
+                has_proof = True
+            else:
+                return JsonResponse({
+                    'success': False,
+                    'error': '请选择凭证类型（交易流水号或上传凭证图片）'
                 }, status=400)
 
             donation = DonationRecord(
@@ -458,14 +527,24 @@ class DonationCreateView(View):
                 method=method,
                 status='pending',
                 ip_address=request.META.get('REMOTE_ADDR', ''),
-                user_agent=request.META.get('HTTP_USER_AGENT', '')
+                user_agent=request.META.get('HTTP_USER_AGENT', ''),
+                proof_type=proof_type
             )
 
             if amount:
                 try:
-                    donation.amount = float(amount)
+                    amount_value = float(amount)
+                    if amount_value < 0:
+                        return JsonResponse({
+                            'success': False,
+                            'error': '金额不能为负数'
+                        }, status=400)
+                    donation.amount = amount_value
                 except (ValueError, TypeError):
-                    pass
+                    return JsonResponse({
+                        'success': False,
+                        'error': '金额格式不正确'
+                    }, status=400)
 
             if nickname:
                 donation.nickname = str(nickname)[:100]
@@ -473,19 +552,25 @@ class DonationCreateView(View):
             if message:
                 donation.message = str(message)[:500]
 
+            if proof_type == 'transaction_id' and transaction_id:
+                donation.transaction_id = transaction_id
+
+            if proof_type == 'image' and proof_image:
+                donation.proof_image = proof_image
+
             donation.save()
 
             return JsonResponse({
                 'success': True,
                 'donation_id': donation.id,
-                'message': 'Donation record created successfully'
+                'message': '打赏记录已创建，请等待管理员确认'
             })
 
         except Exception as e:
             logger.error(f'Error creating donation record: {str(e)}', exc_info=True)
             return JsonResponse({
                 'success': False,
-                'error': 'Internal server error'
+                'error': '服务器内部错误，请稍后重试'
             }, status=500)
 
 
