@@ -6,7 +6,7 @@ from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 # Register your models here.
-from .models import Article, Category, Tag, Links, SideBar, BlogSettings
+from .models import Article, Category, Tag, Links, SideBar, BlogSettings, DonationRecord
 
 
 class ArticleForm(forms.ModelForm):
@@ -141,3 +141,51 @@ class BlogSettingsAdmin(admin.ModelAdmin):
         from djangoblog.utils import cache
         cache.clear()
         self.message_user(request, '设置已保存，缓存已清除')
+
+
+def confirm_donation(modeladmin, request, queryset):
+    queryset.update(status='confirmed')
+
+
+def cancel_donation(modeladmin, request, queryset):
+    queryset.update(status='cancelled')
+
+
+confirm_donation.short_description = '确认选中的打赏记录'
+cancel_donation.short_description = '取消选中的打赏记录'
+
+
+class DonationRecordAdmin(admin.ModelAdmin):
+    list_per_page = 20
+    list_display = (
+        'id',
+        'nickname',
+        'amount',
+        'method',
+        'article_link',
+        'status',
+        'creation_time',
+        'ip_address',
+    )
+    list_display_links = ('id', 'nickname')
+    list_filter = ('status', 'method', 'creation_time')
+    search_fields = ('nickname', 'message', 'ip_address', 'article__title')
+    date_hierarchy = 'creation_time'
+    readonly_fields = ('creation_time', 'last_modify_time', 'ip_address', 'user_agent')
+    exclude = ('last_modify_time',)
+    actions = [confirm_donation, cancel_donation]
+    raw_id_fields = ('article',)
+
+    def article_link(self, obj):
+        if obj.article:
+            link = reverse('admin:blog_article_change', args=[obj.article.id])
+            return format_html(u'<a href="%s">%s</a>' % (link, obj.article.title))
+        return '-'
+
+    article_link.short_description = '关联文章'
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.ip_address = request.META.get('REMOTE_ADDR', '')
+            obj.user_agent = request.META.get('HTTP_USER_AGENT', '')
+        super().save_model(request, obj, form, change)

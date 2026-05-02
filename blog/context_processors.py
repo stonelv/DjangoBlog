@@ -48,6 +48,11 @@ def seo_processor(requests):
             "GLOBAL_FOOTER": setting.global_footer,
             "COMMENT_NEED_REVIEW": setting.comment_need_review,
             "COLOR_SCHEME": setting.color_scheme,
+            "ENABLE_DONATION": setting.enable_donation,
+            "DONATION_TITLE": setting.donation_title,
+            "DONATION_MESSAGE": setting.donation_message,
+            "WECHAT_QRCODE": setting.wechat_qrcode.url if setting.wechat_qrcode else None,
+            "ALIPAY_QRCODE": setting.alipay_qrcode.url if setting.alipay_qrcode else None,
         }
         cache.set(key, value, 60 * 60 * 10)
         return value
