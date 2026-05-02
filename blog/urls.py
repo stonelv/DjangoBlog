@@ -52,6 +52,11 @@ urlpatterns = [
         views.LinkListView.as_view(),
         name='links'),
     path(
+        'statistics.html',
+        cache_page(60 * 30)(
+            views.StatisticsView.as_view()),
+        name='statistics'),
+    path(
         r'upload',
         views.fileupload,
         name='upload'),

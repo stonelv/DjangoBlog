@@ -142,6 +142,8 @@ def current_nav_item(request):
         return 'index'
     elif path.startswith('/archives'):
         return 'archives'
+    elif path.startswith('/statistics'):
+        return 'statistics'
     elif path.startswith('/links'):
         return 'links'
     elif path.startswith('/category/'):

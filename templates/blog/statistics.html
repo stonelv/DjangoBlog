@@ -1,0 +1,252 @@
+{% extends 'share_layout/base.html' %}
+{% load blog_tags %}
+{% load cache %}
+{% load i18n %}
+
+{% block header %}
+    <title>{{ seo_title }}</title>
+    <meta name="description" content="{{ seo_description }}"/>
+    <meta name="keywords" content="{{ seo_keywords }}"/>
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}"/>
+    <meta property="og:type" content="website"/>
+    <meta property="og:title" content="{{ seo_title }}"/>
+    <meta property="og:description" content="{{ seo_description }}"/>
+    <meta property="og:url" content="{{ request.get_full_path }}"/>
+    <meta property="og:site_name" content="{{ SITE_NAME }}"/>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+    <div class="mx-auto max-w-6xl px-4 py-4 lg:px-6 lg:py-6">
+        <div class="grid gap-6 lg:grid-cols-[1fr_300px]">
+            <main>
+                {# Page Header #}
+                <div class="mb-6">
+                    <h1 class="text-xl font-bold text-foreground m-0">博客统计</h1>
+                    <p class="mt-1 text-sm text-muted-foreground">
+                        查看博客的整体数据统计
+                    </p>
+                </div>
+
+                {# Statistics Cards #}
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                    {# Total Articles #}
+                    <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+                        <div class="flex items-center gap-3">
+                            <div class="flex size-10 items-center justify-center rounded-lg bg-primary/10">
+                                <svg class="size-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                          d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <p class="text-xs text-muted-foreground uppercase tracking-wider">总文章数</p>
+                                <p class="text-2xl font-bold text-foreground m-0">{{ total_articles }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Total Words #}
+                    <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+                        <div class="flex items-center gap-3">
+                            <div class="flex size-10 items-center justify-center rounded-lg bg-secondary/50">
+                                <svg class="size-5 text-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                          d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <p class="text-xs text-muted-foreground uppercase tracking-wider">总字数</p>
+                                <p class="text-2xl font-bold text-foreground m-0">{{ total_words|filesizeformat }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {# Total Comments #}
+                    <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+                        <div class="flex items-center gap-3">
+                            <div class="flex size-10 items-center justify-center rounded-lg bg-primary/10">
+                                <svg class="size-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                          d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <p class="text-xs text-muted-foreground uppercase tracking-wider">总评论数</p>
+                                <p class="text-2xl font-bold text-foreground m-0">{{ total_comments }}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {# Monthly Trend Chart #}
+                <div class="rounded-xl border border-border bg-card p-6 shadow-sm mb-6">
+                    <h3 class="mb-4 flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground">
+                        <svg class="size-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                  d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/>
+                        </svg>
+                        发文趋势（按月）
+                    </h3>
+                    <div style="height: 300px;">
+                        <canvas id="monthlyTrendChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {# Hot Articles #}
+                    <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+                        <h3 class="mb-4 flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground">
+                            <svg class="size-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                      d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+                            </svg>
+                            热门文章 Top 10
+                        </h3>
+                        <ul class="m-0 flex flex-col gap-3 p-0 list-none">
+                            {% for a in hot_articles %}
+                                <li class="flex gap-3">
+                                    <span class="flex size-6 shrink-0 items-center justify-center rounded text-[11px] font-semibold {% if forloop.counter <= 3 %}bg-primary/10 text-primary{% else %}text-muted-foreground{% endif %}">
+                                        {{ forloop.counter }}
+                                    </span>
+                                    <a href="{{ a.get_absolute_url }}" class="group flex min-w-0 flex-col gap-1">
+                                        <span class="line-clamp-2 text-sm leading-snug text-foreground transition-colors group-hover:text-primary">
+                                            {{ a.title }}
+                                        </span>
+                                        <span class="text-[11px] text-muted-foreground">
+                                            {{ a.views }} {% trans 'views' %} · {{ a.pub_time|date:"Y-m-d" }}
+                                        </span>
+                                    </a>
+                                </li>
+                            {% empty %}
+                                <li class="text-sm text-muted-foreground text-center py-4">
+                                    暂无文章
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+
+                    {# Top Tags #}
+                    <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+                        <h3 class="mb-4 flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground">
+                            <svg class="size-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                      d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/>
+                            </svg>
+                            热门标签 Top 10
+                        </h3>
+                        <div class="flex flex-wrap gap-2">
+                            {% for tag in top_tags %}
+                                <a href="{{ tag.get_absolute_url }}"
+                                   class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary
+                                   {% if forloop.counter <= 3 %}border-primary/30 bg-primary/8 text-primary font-semibold
+                                   {% else %}border-border text-foreground{% endif %}">
+                                    <span class="text-sm">{{ tag.name }}</span>
+                                    <span class="tabular-nums opacity-70 text-xs bg-secondary/50 px-1.5 rounded-full">
+                                        {{ tag.article_count }}
+                                    </span>
+                                </a>
+                            {% empty %}
+                                <span class="text-sm text-muted-foreground text-center w-full py-4">
+                                    暂无标签
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+            {# Sidebar #}
+            <div class="hidden lg:block">
+                <div class="sticky top-20">
+                    {% load_sidebar user 'i' %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const monthlyData = JSON.parse('{{ monthly_data|escapejs }}');
+
+            if (monthlyData.length > 0) {
+                const ctx = document.getElementById('monthlyTrendChart').getContext('2d');
+
+                const labels = monthlyData.map(item => item.month);
+                const data = monthlyData.map(item => item.count);
+
+                new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: '发文数量',
+                            data: data,
+                            borderColor: 'rgb(139, 92, 246)',
+                            backgroundColor: 'rgba(139, 92, 246, 0.1)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.4,
+                            pointBackgroundColor: 'rgb(139, 92, 246)',
+                            pointBorderColor: '#fff',
+                            pointBorderWidth: 2,
+                            pointRadius: 4,
+                            pointHoverRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                                titleColor: '#fff',
+                                bodyColor: '#fff',
+                                padding: 12,
+                                cornerRadius: 8,
+                                displayColors: false,
+                                callbacks: {
+                                    title: function(tooltipItems) {
+                                        return tooltipItems[0].label;
+                                    },
+                                    label: function(context) {
+                                        return '发文: ' + context.raw + ' 篇';
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: {
+                                    display: false
+                                },
+                                ticks: {
+                                    maxRotation: 45,
+                                    minRotation: 45,
+                                    color: 'rgba(107, 114, 128, 0.8)'
+                                }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                grid: {
+                                    color: 'rgba(229, 231, 235, 0.5)'
+                                },
+                                ticks: {
+                                    stepSize: 1,
+                                    color: 'rgba(107, 114, 128, 0.8)'
+                                }
+                            }
+                        },
+                        interaction: {
+                            intersect: false,
+                            mode: 'index'
+                        }
+                    }
+                });
+            }
+        });
+    </script>
+{% endblock %}
