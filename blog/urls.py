@@ -59,4 +59,20 @@ urlpatterns = [
         r'clean',
         views.clean_cache_view,
         name='clean'),
+    path(
+        r'article/<int:article_id>/favorite',
+        views.FavoriteToggleView.as_view(),
+        name='favorite_toggle'),
+    path(
+        r'favorites/',
+        views.UserFavoritesView.as_view(),
+        name='user_favorites'),
+    path(
+        r'favorites/page/<int:page>/',
+        views.UserFavoritesView.as_view(),
+        name='user_favorites_page'),
+    path(
+        r'profile/',
+        views.UserProfileView.as_view(),
+        name='user_profile'),
 ]

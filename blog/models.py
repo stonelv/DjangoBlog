@@ -187,6 +187,20 @@ class Article(BaseModel):
             return match.group(1)
         return ""
 
+    def is_favorited_by(self, user):
+        """
+        检查用户是否已收藏该文章
+        """
+        if not user or not user.is_authenticated:
+            return False
+        return Favorite.objects.filter(user=user, article=self).exists()
+
+    def get_favorite_count(self):
+        """
+        获取文章的收藏数量
+        """
+        return self.favorited_by.count()
+
 
 class Category(BaseModel):
     """文章分类"""
@@ -403,3 +417,35 @@ class BlogSettings(models.Model):
         super().save(*args, **kwargs)
         from djangoblog.utils import cache
         cache.clear()
+
+
+class Favorite(models.Model):
+    """
+    用户收藏文章
+    """
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name=_('user'),
+        on_delete=models.CASCADE,
+        related_name='favorites'
+    )
+    article = models.ForeignKey(
+        Article,
+        verbose_name=_('article'),
+        on_delete=models.CASCADE,
+        related_name='favorited_by'
+    )
+    created_at = models.DateTimeField(_('created at'), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _('favorite')
+        verbose_name_plural = _('favorites')
+        unique_together = ['user', 'article']
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', '-created_at'], name='idx_favorite_user_created'),
+            models.Index(fields=['article'], name='idx_favorite_article'),
+        ]
+
+    def __str__(self):
+        return f'{self.user.username} favorited {self.article.title}'
