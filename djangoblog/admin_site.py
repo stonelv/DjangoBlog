@@ -18,8 +18,9 @@ from servermanager.models import *
 
 
 class DjangoBlogAdminSite(AdminSite):
-    site_header = 'djangoblog administration'
-    site_title = 'djangoblog site admin'
+    site_header = 'DjangoBlog 管理后台'
+    site_title = 'DjangoBlog'
+    index_title = '仪表板'
 
     def __init__(self, name='admin'):
         super().__init__(name)
@@ -27,15 +28,21 @@ class DjangoBlogAdminSite(AdminSite):
     def has_permission(self, request):
         return request.user.is_superuser
 
-    # def get_urls(self):
-    #     urls = super().get_urls()
-    #     from django.urls import path
-    #     from blog.views import refresh_memcache
-    #
-    #     my_urls = [
-    #         path('refresh/', self.admin_view(refresh_memcache), name="refresh"),
-    #     ]
-    #     return urls + my_urls
+    def get_urls(self):
+        urls = super().get_urls()
+        from django.urls import path
+        from blog.views import dashboard_view
+
+        my_urls = [
+            path('dashboard/', self.admin_view(dashboard_view), name="dashboard"),
+        ]
+        return my_urls + urls
+
+    def index(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        from django.urls import reverse
+        extra_context['dashboard_url'] = reverse('admin:dashboard')
+        return super().index(request, extra_context)
 
 
 admin_site = DjangoBlogAdminSite(name='admin')
