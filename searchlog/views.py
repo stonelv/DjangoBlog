@@ -214,7 +214,24 @@ def search_trend_api(request):
         unique_ips=Count('ip_address', distinct=True)
     ).order_by('search_date')
 
+    serialized_trend = []
+    for item in trend_data:
+        search_date = item.get('search_date')
+        if search_date:
+            if hasattr(search_date, 'strftime'):
+                search_date_str = search_date.strftime('%Y-%m-%d')
+            else:
+                search_date_str = str(search_date)
+        else:
+            search_date_str = ''
+        
+        serialized_trend.append({
+            'search_date': search_date_str,
+            'total_searches': item.get('total_searches', 0),
+            'unique_ips': item.get('unique_ips', 0)
+        })
+
     return JsonResponse({
         'days': days,
-        'trend': list(trend_data)
+        'trend': serialized_trend
     })
