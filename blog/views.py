@@ -406,3 +406,61 @@ from djangoblog.error_views import (
 def clean_cache_view(request):
     cache.clear()
     return HttpResponse('ok')
+
+
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.urls import reverse_lazy
+from django.views.generic.edit import CreateView, UpdateView
+from django.contrib import messages
+from blog.forms import ArticleForm
+
+
+class ArticleCreateView(LoginRequiredMixin, CreateView):
+    model = Article
+    form_class = ArticleForm
+    template_name = 'blog/article_form.html'
+    success_url = reverse_lazy('blog:index')
+
+    def form_valid(self, form):
+        form.instance.author = self.request.user
+        status = form.cleaned_data.get('status')
+        if status == 'p':
+            form.instance.pub_time = timezone.now()
+        response = super().form_valid(form)
+        messages.success(self.request, _('Article created successfully!'))
+        return response
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['now'] = timezone.now()
+        context['page_type'] = _('Create Article')
+        return context
+
+
+class ArticleUpdateView(LoginRequiredMixin, UserPassesTestMixin, UpdateView):
+    model = Article
+    form_class = ArticleForm
+    template_name = 'blog/article_form.html'
+    pk_url_kwarg = 'article_id'
+    success_url = reverse_lazy('blog:index')
+
+    def test_func(self):
+        article = self.get_object()
+        return self.request.user == article.author or self.request.user.is_superuser
+
+    def form_valid(self, form):
+        status = form.cleaned_data.get('status')
+        original_status = Article.objects.get(pk=self.object.pk).status
+        if original_status != 'p' and status == 'p':
+            form.instance.pub_time = timezone.now()
+        if status != 's':
+            form.instance.scheduled_publish_time = None
+        response = super().form_valid(form)
+        messages.success(self.request, _('Article updated successfully!'))
+        return response
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['now'] = timezone.now()
+        context['page_type'] = _('Edit Article')
+        return context

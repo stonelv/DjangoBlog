@@ -14,6 +14,14 @@ urlpatterns = [
         views.IndexView.as_view(),
         name='index_page'),
     path(
+        r'article/create/',
+        views.ArticleCreateView.as_view(),
+        name='article_create'),
+    path(
+        r'article/<int:article_id>/edit/',
+        views.ArticleUpdateView.as_view(),
+        name='article_edit'),
+    path(
         r'article/<int:year>/<int:month>/<int:day>/<int:article_id>.html',
         views.ArticleDetailView.as_view(),
         name='detailbyid'),

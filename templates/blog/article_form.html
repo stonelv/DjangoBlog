@@ -1,0 +1,179 @@
+{% extends 'share_layout/base.html' %}
+{% load blog_tags %}
+{% load i18n %}
+
+{% block header %}
+    <title>{{ page_type }} | {{ SITE_NAME }}</title>
+    <meta name="description" content="{{ page_type }}"/>
+{% endblock %}
+
+{% block content %}
+    <div class="mx-auto max-w-4xl px-4 py-4 lg:px-6 lg:py-6">
+        <div class="mb-6">
+            <h2 class="flex items-center gap-2 text-xl font-bold text-foreground m-0">
+                <span class="h-5 w-1 shrink-0 rounded-full bg-primary"></span>
+                {{ page_type }}
+            </h2>
+        </div>
+
+        <div class="rounded-xl border border-border bg-card p-6 shadow-sm">
+            <form method="post" class="space-y-6">
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                    <div class="rounded-lg bg-destructive/10 border border-destructive/20 p-4 text-destructive">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                <div class="space-y-4">
+                    <div>
+                        <label for="{{ form.title.id_for_label }}" class="block text-sm font-medium text-foreground mb-2">
+                            {% trans 'Title' %} <span class="text-destructive">*</span>
+                        </label>
+                        {{ form.title }}
+                        {% if form.title.errors %}
+                            <p class="mt-1 text-sm text-destructive">{{ form.title.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <label for="{{ form.body.id_for_label }}" class="block text-sm font-medium text-foreground mb-2">
+                            {% trans 'Content' %} <span class="text-destructive">*</span>
+                        </label>
+                        <div class="rounded-lg border border-border">
+                            {{ form.body }}
+                        </div>
+                        {% if form.body.errors %}
+                            <p class="mt-1 text-sm text-destructive">{{ form.body.errors.0 }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label for="{{ form.status.id_for_label }}" class="block text-sm font-medium text-foreground mb-2">
+                                {% trans 'Status' %} <span class="text-destructive">*</span>
+                            </label>
+                            {{ form.status }}
+                            {% if form.status.errors %}
+                                <p class="mt-1 text-sm text-destructive">{{ form.status.errors.0 }}</p>
+                            {% endif %}
+                            <p class="mt-1 text-xs text-muted-foreground">
+                                {% trans 'Choose the publication status for your article.' %}
+                            </p>
+                        </div>
+
+                        <div id="scheduled-time-container" class="{% if not form.instance.scheduled_publish_time and form.instance.status != 's' %}hidden{% endif %}">
+                            <label for="{{ form.scheduled_publish_time.id_for_label }}" class="block text-sm font-medium text-foreground mb-2">
+                                {% trans 'Scheduled Publish Time' %}
+                            </label>
+                            {{ form.scheduled_publish_time }}
+                            {% if form.scheduled_publish_time.errors %}
+                                <p class="mt-1 text-sm text-destructive">{{ form.scheduled_publish_time.errors.0 }}</p>
+                            {% endif %}
+                            <p class="mt-1 text-xs text-muted-foreground">
+                                {{ form.scheduled_publish_time.help_text }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label for="{{ form.category.id_for_label }}" class="block text-sm font-medium text-foreground mb-2">
+                                {% trans 'Category' %} <span class="text-destructive">*</span>
+                            </label>
+                            {{ form.category }}
+                            {% if form.category.errors %}
+                                <p class="mt-1 text-sm text-destructive">{{ form.category.errors.0 }}</p>
+                            {% endif %}
+                        </div>
+
+                        <div>
+                            <label for="{{ form.tags.id_for_label }}" class="block text-sm font-medium text-foreground mb-2">
+                                {% trans 'Tags' %}
+                            </label>
+                            {{ form.tags }}
+                            {% if form.tags.errors %}
+                                <p class="mt-1 text-sm text-destructive">{{ form.tags.errors.0 }}</p>
+                            {% endif %}
+                            <p class="mt-1 text-xs text-muted-foreground">
+                                {% trans 'Hold Ctrl/Cmd to select multiple tags.' %}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="flex items-center space-x-3">
+                            {{ form.show_toc }}
+                            <label for="{{ form.show_toc.id_for_label }}" class="text-sm font-medium text-foreground">
+                                {% trans 'Show Table of Contents' %}
+                            </label>
+                            {% if form.show_toc.errors %}
+                                <p class="mt-1 text-sm text-destructive">{{ form.show_toc.errors.0 }}</p>
+                            {% endif %}
+                        </div>
+
+                        <div>
+                            <label for="{{ form.comment_status.id_for_label }}" class="block text-sm font-medium text-foreground mb-2">
+                                {% trans 'Comment Status' %}
+                            </label>
+                            {{ form.comment_status }}
+                            {% if form.comment_status.errors %}
+                                <p class="mt-1 text-sm text-destructive">{{ form.comment_status.errors.0 }}</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-4 pt-6 border-t border-border">
+                    <a href="javascript:history.back()" class="px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+                        {% trans 'Cancel' %}
+                    </a>
+                    <button type="submit" class="inline-flex items-center justify-center rounded-md bg-primary px-6 py-2 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+                        {% if form.instance.pk %}
+                            {% trans 'Update Article' %}
+                        {% else %}
+                            {% trans 'Create Article' %}
+                        {% endif %}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock %}
+
+{% block footer %}
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const statusSelect = document.getElementById('{{ form.status.id_for_label }}');
+            const scheduledTimeContainer = document.getElementById('scheduled-time-container');
+            const scheduledTimeInput = document.getElementById('{{ form.scheduled_publish_time.id_for_label }}');
+
+            function toggleScheduledTime() {
+                if (statusSelect.value === 's') {
+                    scheduledTimeContainer.classList.remove('hidden');
+                    scheduledTimeInput.setAttribute('required', 'required');
+                } else {
+                    scheduledTimeContainer.classList.add('hidden');
+                    scheduledTimeInput.removeAttribute('required');
+                    scheduledTimeInput.value = '';
+                }
+            }
+
+            statusSelect.addEventListener('change', toggleScheduledTime);
+            toggleScheduledTime();
+
+            const now = new Date("{{ now|date:'c' }}");
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            const minDateTime = `${year}-${month}-${day}T${hours}:${minutes}`;
+
+            if (scheduledTimeInput) {
+                scheduledTimeInput.setAttribute('min', minDateTime);
+            }
+        });
+    </script>
+{% endblock %}
