@@ -374,6 +374,14 @@ class StatisticsView(View):
         return render(request, self.template_name, context)
 
 
+class LinkListView(ListView):
+    model = Links
+    template_name = 'blog/links_list.html'
+
+    def get_queryset(self):
+        return Links.objects.filter(is_enable=True)
+
+
 class EsSearchView(SearchView):
     def build_form(self, form_kwargs=None):
         """Override to enable highlighting"""

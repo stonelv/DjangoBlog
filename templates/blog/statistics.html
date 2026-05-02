@@ -2,6 +2,7 @@
 {% load blog_tags %}
 {% load cache %}
 {% load i18n %}
+{% load humanize %}
 
 {% block header %}
     <title>{{ seo_title }}</title>
@@ -57,7 +58,7 @@
                             </div>
                             <div>
                                 <p class="text-xs text-muted-foreground uppercase tracking-wider">总字数</p>
-                                <p class="text-2xl font-bold text-foreground m-0">{{ total_words|filesizeformat }}</p>
+                                <p class="text-2xl font-bold text-foreground m-0">{{ total_words|intcomma }}</p>
                             </div>
                         </div>
                     </div>
