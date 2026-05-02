@@ -1,16 +1,22 @@
+import json
 import logging
 import os
 import uuid
 
 from django.conf import settings
 from django.core.paginator import Paginator
+from django.db import models
+from django.db.models import Count, Q
+from django.db.models.functions import TruncMonth
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404
 from django.shortcuts import render
 from django.templatetags.static import static
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.cache import cache_page
 from django.views.decorators.csrf import csrf_exempt
+from django.views.generic import View
 from django.views.generic.detail import DetailView
 from django.views.generic.list import ListView
 from haystack.views import SearchView
@@ -311,12 +317,61 @@ class ArchivesView(OptimizedArticleQueryMixin, ArticleListView):
         return 'archives'
 
 
-class LinkListView(ListView):
-    model = Links
-    template_name = 'blog/links_list.html'
+class StatisticsView(View):
+    """
+    博客统计页面
+    展示总文章数、总字数、总评论数、按月发文趋势图、热门文章Top10、使用最多的标签Top10
+    """
+    template_name = 'blog/statistics.html'
 
-    def get_queryset(self):
-        return Links.objects.filter(is_enable=True)
+    @staticmethod
+    def get_statistics_data():
+        from comments.models import Comment
+
+        total_articles = Article.objects.filter(type='a', status='p').count()
+
+        total_words = 0
+        for article in Article.objects.filter(type='a', status='p').only('body'):
+            total_words += len(article.body)
+
+        total_comments = Comment.objects.filter(is_enable=True).count()
+
+        monthly_trend = Article.objects.filter(type='a', status='p') \
+            .annotate(month=TruncMonth('pub_time')) \
+            .values('month') \
+            .annotate(count=Count('id')) \
+            .order_by('month')
+
+        monthly_data = []
+        for item in monthly_trend:
+            monthly_data.append({
+                'month': item['month'].strftime('%Y-%m'),
+                'count': item['count']
+            })
+
+        hot_articles = Article.objects.filter(type='a', status='p') \
+            .order_by('-views')[:10]
+
+        top_tags = Tag.objects.annotate(
+            article_count=Count('article', filter=Q(article__status='p', article__type='a'))
+        ).filter(article_count__gt=0).order_by('-article_count')[:10]
+
+        return {
+            'total_articles': total_articles,
+            'total_words': total_words,
+            'total_comments': total_comments,
+            'monthly_data': json.dumps(monthly_data),
+            'hot_articles': hot_articles,
+            'top_tags': top_tags,
+        }
+
+    def get(self, request, *args, **kwargs):
+        blog_setting = get_blog_setting()
+        context = self.get_statistics_data()
+        context['seo_title'] = f"博客统计 | {blog_setting.site_name}"
+        context['seo_description'] = f"查看 {blog_setting.site_name} 的统计数据，包括文章数量、字数统计、发文趋势等。"
+        context['seo_keywords'] = f"博客统计, 数据统计, {blog_setting.site_keywords}"
+        return render(request, self.template_name, context)
 
 
 class EsSearchView(SearchView):
