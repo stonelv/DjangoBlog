@@ -387,6 +387,22 @@ class BlogSettings(models.Model):
         default='')
     comment_need_review = models.BooleanField(
         '评论是否需要审核', default=False, null=False)
+    enable_donation = models.BooleanField(
+        '是否开启打赏功能', default=False, null=False,
+        help_text='开启后文章底部将显示打赏入口')
+    donation_title = models.CharField(
+        '打赏标题', max_length=100, null=True, blank=True,
+        default='感谢您的支持', help_text='打赏弹窗的标题')
+    donation_message = models.TextField(
+        '打赏提示信息', max_length=500, null=True, blank=True,
+        default='如果这篇文章对您有帮助，欢迎扫码赞赏作者',
+        help_text='打赏弹窗的提示信息')
+    wechat_qrcode = models.ImageField(
+        '微信收款二维码', upload_to='donation/', null=True, blank=True,
+        help_text='上传微信收款二维码图片')
+    alipay_qrcode = models.ImageField(
+        '支付宝收款二维码', upload_to='donation/', null=True, blank=True,
+        help_text='上传支付宝收款二维码图片')
 
     class Meta:
         verbose_name = _('Website configuration')
@@ -403,3 +419,82 @@ class BlogSettings(models.Model):
         super().save(*args, **kwargs)
         from djangoblog.utils import cache
         cache.clear()
+
+
+class DonationRecord(models.Model):
+    """打赏记录"""
+    
+    DONATION_METHOD_CHOICES = (
+        ('wechat', '微信'),
+        ('alipay', '支付宝'),
+        ('other', '其他'),
+    )
+    
+    STATUS_CHOICES = (
+        ('pending', '待确认'),
+        ('confirmed', '已确认'),
+        ('cancelled', '已取消'),
+    )
+    
+    article = models.ForeignKey(
+        Article,
+        verbose_name='关联文章',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        help_text='打赏时关联的文章')
+    amount = models.DecimalField(
+        '打赏金额',
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='打赏金额（可选）')
+    method = models.CharField(
+        '支付方式',
+        max_length=20,
+        choices=DONATION_METHOD_CHOICES,
+        default='wechat',
+        help_text='打赏使用的支付方式')
+    nickname = models.CharField(
+        '打赏人昵称',
+        max_length=100,
+        null=True,
+        blank=True,
+        help_text='打赏人昵称（可选）')
+    message = models.TextField(
+        '留言',
+        max_length=500,
+        null=True,
+        blank=True,
+        help_text='打赏人留言（可选）')
+    status = models.CharField(
+        '状态',
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='confirmed',
+        help_text='打赏记录状态')
+    creation_time = models.DateTimeField(
+        '创建时间', default=now)
+    last_modify_time = models.DateTimeField(
+        '修改时间', default=now)
+    ip_address = models.GenericIPAddressField(
+        'IP地址', null=True, blank=True,
+        help_text='打赏人的IP地址')
+    user_agent = models.TextField(
+        '用户代理', null=True, blank=True,
+        help_text='打赏人的浏览器信息')
+
+    class Meta:
+        ordering = ['-creation_time']
+        verbose_name = '打赏记录'
+        verbose_name_plural = verbose_name
+        indexes = [
+            models.Index(fields=['-creation_time']),
+            models.Index(fields=['article', '-creation_time']),
+        ]
+
+    def __str__(self):
+        article_title = self.article.title if self.article else '无关联文章'
+        amount_str = f'{self.amount}元' if self.amount else '未知金额'
+        return f'{self.nickname or "匿名"} - {amount_str} - {article_title}'
