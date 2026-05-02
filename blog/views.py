@@ -67,8 +67,39 @@ class IndexView(OptimizedArticleQueryMixin, ArticleListView):
     # 友情链接类型
     link_type = LinkShowType.I
 
+    def dispatch(self, request, *args, **kwargs):
+        self._check_and_publish_scheduled_articles()
+        return super().dispatch(request, *args, **kwargs)
+
+    def _check_and_publish_scheduled_articles(self):
+        """
+        检查并发布到期的定时文章
+        在每次请求首页时执行，确保定时文章能及时发布
+        """
+        from blog.models import Article
+        from django.utils import timezone
+
+        current_time = timezone.now()
+        scheduled_articles = Article.objects.filter(
+            status='s',
+            scheduled_publish_time__lte=current_time
+        )
+
+        count = 0
+        for article in scheduled_articles:
+            try:
+                article.publish()
+                count += 1
+                logger.info(f'Published scheduled article on request: #{article.id} - {article.title}')
+            except Exception as e:
+                logger.error(f'Failed to publish scheduled article #{article.id}: {str(e)}', exc_info=True)
+
+        if count > 0:
+            from djangoblog.utils import cache
+            cache.clear()
+            logger.info(f'Published {count} scheduled article(s) and cleared cache')
+
     def get_queryset_data(self):
-        # 使用 Mixin 提供的优化查询方法
         return self.get_optimized_article_queryset().filter(
             type='a', status='p'
         )
@@ -79,7 +110,6 @@ class IndexView(OptimizedArticleQueryMixin, ArticleListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         blog_setting = get_blog_setting()
-        # 提供基础SEO数据
         context['seo_title'] = f"{blog_setting.site_name} | {blog_setting.site_description}"
         context['seo_description'] = blog_setting.site_seo_description
         context['seo_keywords'] = blog_setting.site_keywords
@@ -89,11 +119,61 @@ class IndexView(OptimizedArticleQueryMixin, ArticleListView):
 class ArticleDetailView(DetailView):
     '''
     文章详情页面
+    
+    只有已发布的文章对所有用户可见
+    草稿和定时发布的文章只对作者和管理员可见
     '''
     template_name = 'blog/article_detail.html'
     model = Article
     pk_url_kwarg = 'article_id'
     context_object_name = "article"
+
+    def dispatch(self, request, *args, **kwargs):
+        self._check_and_publish_scheduled_articles()
+        return super().dispatch(request, *args, **kwargs)
+
+    def _check_and_publish_scheduled_articles(self):
+        """
+        检查并发布到期的定时文章
+        在每次请求文章详情时执行
+        """
+        from blog.models import Article
+        from django.utils import timezone
+
+        current_time = timezone.now()
+        scheduled_articles = Article.objects.filter(
+            status='s',
+            scheduled_publish_time__lte=current_time
+        )
+
+        count = 0
+        for article in scheduled_articles:
+            try:
+                article.publish()
+                count += 1
+                logger.info(f'Published scheduled article on detail view: #{article.id} - {article.title}')
+            except Exception as e:
+                logger.error(f'Failed to publish scheduled article #{article.id}: {str(e)}', exc_info=True)
+
+        if count > 0:
+            from djangoblog.utils import cache
+            cache.clear()
+            logger.info(f'Published {count} scheduled article(s) and cleared cache')
+
+    def get_object(self, queryset=None):
+        obj = super().get_object(queryset)
+        
+        user = self.request.user
+        is_author_or_admin = (
+            user.is_authenticated and 
+            (user == obj.author or user.is_superuser)
+        )
+        
+        if not is_author_or_admin and obj.status != 'p':
+            from django.http import Http404
+            raise Http404(_("Article not found"))
+        
+        return obj
 
     def get_context_data(self, **kwargs):
         comment_form = CommentForm()
@@ -226,26 +306,48 @@ class AuthorDetailView(OptimizedArticleQueryMixin, ArticleListView):
     作者详情页（重构版）
 
     使用 OptimizedArticleQueryMixin 优化文章查询
+    作者本人可以看到自己的所有文章（包括草稿和定时发布）
+    其他用户只能看到已发布的文章
     """
     page_type = '作者文章归档'
+
+    def dispatch(self, request, *args, **kwargs):
+        self._is_author = self._check_is_author(request)
+        return super().dispatch(request, *args, **kwargs)
+
+    def _check_is_author(self, request):
+        """
+        检查当前用户是否是该作者
+        """
+        from django.contrib.auth import get_user_model
+        author_name = self.kwargs.get('author_name')
+        if not request.user.is_authenticated:
+            return False
+        return request.user.username == author_name or request.user.is_superuser
 
     def get_queryset_cache_key(self):
         from uuslug import slugify
         author_name = slugify(self.kwargs['author_name'])
-        return f'author_{author_name}_{self.page_number}'
+        cache_suffix = 'author' if self._is_author else 'visitor'
+        return f'author_{author_name}_{cache_suffix}_{self.page_number}'
 
     def get_queryset_data(self):
         author_name = self.kwargs['author_name']
-        return self.get_optimized_article_queryset().filter(
-            author__username=author_name, type='a', status='p'
+        queryset = self.get_optimized_article_queryset().filter(
+            author__username=author_name, type='a'
         )
+        
+        if not self._is_author:
+            queryset = queryset.filter(status='p')
+        
+        return queryset
 
     def get_context_data(self, **kwargs):
         author_name = self.kwargs['author_name']
         kwargs['page_type'] = AuthorDetailView.page_type
         kwargs['tag_name'] = author_name
+        kwargs['is_author_view'] = self._is_author
         
-        # 添加基础SEO数据
         blog_setting = get_blog_setting()
         article_count = self.get_queryset().count()
         kwargs['seo_title'] = f"{author_name} 的文章 | {blog_setting.site_name}"

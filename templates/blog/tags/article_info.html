@@ -2,19 +2,75 @@
 {% load cache %}
 {% load i18n %}
 
+{% url 'blog:article_edit' article.pk as article_edit_url %}
+{% if user.is_authenticated %}
+    {% if user == article.author or user.is_superuser %}
+        {% with show_status_badge=True %}
+        {% endwith %}
+    {% endif %}
+{% endif %}
+{% with is_author_or_admin=user.is_authenticated and (user == article.author or user.is_superuser) %}
+
 <article id="post-{{ article.pk }}" class="group overflow-hidden rounded-xl border border-border bg-card p-4 shadow-sm">
 
-    {# Top: Category & Date #}
+    {# Top: Category, Status Badge & Date #}
     <div class="mb-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <a href="{{ article.category.get_absolute_url }}"
            class="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20">
             {{ article.category.name }}
         </a>
+        
+        {# Status Badge (only visible to author or admin) #}
+        {% if is_author_or_admin %}
+            {% if article.status == 'd' %}
+                <span class="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted-foreground border border-border">
+                    <svg class="mr-1 size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                    </svg>
+                    {% trans 'Draft' %}
+                </span>
+            {% elif article.status == 's' %}
+                <span class="inline-flex items-center rounded-full bg-yellow-50 dark:bg-yellow-900/20 px-2.5 py-0.5 text-xs font-medium text-yellow-700 dark:text-yellow-400 border border-yellow-200 dark:border-yellow-800">
+                    <svg class="mr-1 size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    {% trans 'Scheduled' %}
+                    {% if article.scheduled_publish_time %}
+                        <span class="ml-1 text-yellow-600 dark:text-yellow-300">
+                            ({{ article.scheduled_publish_time|date:"Y-m-d H:i" }})
+                        </span>
+                    {% endif %}
+                </span>
+            {% elif article.status == 'p' %}
+                <span class="inline-flex items-center rounded-full bg-green-50 dark:bg-green-900/20 px-2.5 py-0.5 text-xs font-medium text-green-700 dark:text-green-400 border border-green-200 dark:border-green-800">
+                    <svg class="mr-1 size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                    </svg>
+                    {% trans 'Published' %}
+                </span>
+            {% endif %}
+            
+            {# Edit Link #}
+            <a href="{{ article_edit_url }}"
+               class="inline-flex items-center rounded-full bg-blue-50 dark:bg-blue-900/20 px-2.5 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/30">
+                <svg class="mr-1 size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                </svg>
+                {% trans 'Edit' %}
+            </a>
+        {% endif %}
+        
         <span class="flex items-center gap-1">
             <svg class="size-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
             </svg>
-            {{ article.pub_time|date:"Y-m-d" }}
+            {% if article.status == 'p' %}
+                {{ article.pub_time|date:"Y-m-d" }}
+            {% elif article.status == 's' and article.scheduled_publish_time %}
+                {% trans 'Scheduled:' %} {{ article.scheduled_publish_time|date:"Y-m-d H:i" }}
+            {% else %}
+                {% trans 'Created:' %} {{ article.creation_time|date:"Y-m-d" }}
+            {% endif %}
         </span>
     </div>
 
@@ -92,3 +148,5 @@
         </div>
     </div>
 </article>
+
+{% endwith %}
