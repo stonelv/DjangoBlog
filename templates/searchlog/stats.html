@@ -31,6 +31,7 @@
         .chart-container {
             position: relative;
             height: 300px;
+            width: 100%;
         }
         .keyword-item {
             display: flex;
@@ -90,24 +91,6 @@
             font-size: 0.875rem;
             margin-top: 10px;
         }
-        .debug-info {
-            background: #f8f9fa;
-            border: 1px solid #dee2e6;
-            border-radius: 5px;
-            padding: 10px;
-            margin-top: 10px;
-            font-family: monospace;
-            font-size: 0.75rem;
-            max-height: 200px;
-            overflow-y: auto;
-            display: none;
-        }
-        .debug-toggle {
-            cursor: pointer;
-            color: #6c757d;
-            font-size: 0.75rem;
-            text-decoration: underline;
-        }
     </style>
 </head>
 <body>
@@ -133,25 +116,25 @@
         <div class="row">
             <div class="col-md-3">
                 <div class="stat-card text-center">
-                    <div class="stat-number" id="total-searches">-</div>
+                    <div class="stat-number" id="total-searches">0</div>
                     <div class="stat-label">总搜索次数</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="stat-card text-center">
-                    <div class="stat-number" id="searches-7d">-</div>
+                    <div class="stat-number" id="searches-7d">0</div>
                     <div class="stat-label">近7天搜索</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="stat-card text-center">
-                    <div class="stat-number" id="searches-30d">-</div>
+                    <div class="stat-number" id="searches-30d">0</div>
                     <div class="stat-label">近30天搜索</div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="stat-card text-center">
-                    <div class="stat-number" id="unique-keywords">-</div>
+                    <div class="stat-number" id="unique-keywords">0</div>
                     <div class="stat-label">唯一关键词数</div>
                 </div>
             </div>
@@ -189,41 +172,11 @@
                 </div>
             </div>
         </div>
-
-        <div class="stat-card">
-            <div class="debug-toggle" onclick="toggleDebug()">显示调试信息</div>
-            <div id="debug-info" class="debug-info"></div>
-        </div>
     </div>
 
     <script>
         let trendChart = null;
         let keywordsChart = null;
-        let debugLogs = [];
-
-        function logDebug(message, type = 'info') {
-            const timestamp = new Date().toLocaleTimeString();
-            const logEntry = `[${timestamp}] [${type.toUpperCase()}] ${message}`;
-            debugLogs.push(logEntry);
-            console.log(logEntry);
-            
-            const debugDiv = document.getElementById('debug-info');
-            if (debugDiv) {
-                debugDiv.innerHTML = debugLogs.join('<br>');
-            }
-        }
-
-        function toggleDebug() {
-            const debugDiv = document.getElementById('debug-info');
-            const toggleText = document.querySelector('.debug-toggle');
-            if (debugDiv.style.display === 'none' || debugDiv.style.display === '') {
-                debugDiv.style.display = 'block';
-                toggleText.textContent = '隐藏调试信息';
-            } else {
-                debugDiv.style.display = 'none';
-                toggleText.textContent = '显示调试信息';
-            }
-        }
 
         function escapeHtml(text) {
             const div = document.createElement('div');
@@ -237,7 +190,7 @@
                 errorDiv.textContent = message;
                 errorDiv.style.display = 'block';
             }
-            logDebug(message, 'error');
+            console.error(message);
         }
 
         function updateLoadingStatus(message, isError = false) {
@@ -245,49 +198,6 @@
             if (statusDiv) {
                 statusDiv.className = isError ? 'alert alert-danger' : 'alert alert-success';
                 statusDiv.innerHTML = message;
-                setTimeout(() => {
-                    statusDiv.style.display = 'none';
-                }, 5000);
-            }
-        }
-
-        async function loadStats() {
-            logDebug('开始加载统计数据...');
-            logDebug('Chart.js 版本: ' + (typeof Chart !== 'undefined' ? Chart.version : '未加载'));
-            
-            if (typeof Chart === 'undefined') {
-                logDebug('Chart.js 未加载，图表将无法显示', 'error');
-                updateLoadingStatus('<span class="text-danger">错误：Chart.js 库未加载</span>', true);
-                return;
-            }
-
-            try {
-                logDebug('请求 API: /searchlog/api/stats/');
-                const response = await fetch('/searchlog/api/stats/');
-                
-                if (!response.ok) {
-                    throw new Error(`HTTP 错误: ${response.status} ${response.statusText}`);
-                }
-                
-                const data = await response.json();
-                logDebug('API 响应数据: ' + JSON.stringify(data));
-
-                document.getElementById('total-searches').textContent = 
-                    (data.total_searches || 0).toLocaleString();
-                document.getElementById('searches-7d').textContent = 
-                    (data.searches_7d || 0).toLocaleString();
-                document.getElementById('searches-30d').textContent = 
-                    (data.searches_30d || 0).toLocaleString();
-                document.getElementById('unique-keywords').textContent = 
-                    (data.unique_keywords || 0).toLocaleString();
-
-                renderTopKeywords(data.top_keywords || []);
-                logDebug('统计数据加载完成');
-                
-            } catch (error) {
-                logDebug('加载统计数据失败: ' + error.message, 'error');
-                showError('keywords-error', '加载统计数据失败: ' + error.message);
-                updateLoadingStatus('<span class="text-danger">数据加载失败，请检查控制台错误信息</span>', true);
             }
         }
 
@@ -295,12 +205,12 @@
             const container = document.getElementById('top-keywords-list');
             
             if (!keywords || keywords.length === 0) {
-                container.innerHTML = '<p class="text-muted text-center">暂无数据</p>';
-                logDebug('热门关键词列表：暂无数据');
+                container.innerHTML = '<p class="text-muted text-center">暂无搜索数据</p>';
+                console.log('热门关键词列表：暂无数据');
                 return;
             }
 
-            logDebug(`渲染 ${keywords.length} 个热门关键词`);
+            console.log(`渲染 ${keywords.length} 个热门关键词`);
 
             let html = '';
             keywords.forEach((item, index) => {
@@ -322,44 +232,23 @@
             container.innerHTML = html;
         }
 
-        async function loadTrendData() {
-            logDebug('开始加载搜索趋势数据...');
-            
-            try {
-                logDebug('请求 API: /searchlog/api/trend/?days=30');
-                const response = await fetch('/searchlog/api/trend/?days=30');
-                
-                if (!response.ok) {
-                    throw new Error(`HTTP 错误: ${response.status}`);
-                }
-                
-                const data = await response.json();
-                logDebug('趋势数据: ' + JSON.stringify(data.trend));
-                renderTrendChart(data.trend || []);
-                
-            } catch (error) {
-                logDebug('加载趋势数据失败: ' + error.message, 'error');
-                showError('trend-error', '加载趋势数据失败: ' + error.message);
-            }
-        }
-
         function renderTrendChart(trendData) {
             const canvas = document.getElementById('trendChart');
             if (!canvas) {
-                logDebug('未找到 trendChart canvas 元素', 'error');
+                console.error('未找到 trendChart canvas 元素');
                 return;
             }
 
             const ctx = canvas.getContext('2d');
             if (!ctx) {
-                logDebug('无法获取 canvas 2D 上下文', 'error');
+                console.error('无法获取 canvas 2D 上下文');
                 return;
             }
             
-            logDebug(`准备渲染趋势图表，共 ${trendData.length} 条数据`);
+            console.log(`准备渲染趋势图表，共 ${trendData.length} 条数据`);
 
             if (trendData.length === 0) {
-                logDebug('趋势数据为空，显示空图表');
+                console.log('趋势数据为空，显示空图表');
                 trendData = [{ search_date: '暂无数据', total_searches: 0 }];
             }
 
@@ -410,9 +299,6 @@
                             beginAtZero: true,
                             ticks: {
                                 stepSize: 1
-                            },
-                            grid: {
-                                color: 'rgba(0,0,0,0.05)'
                             }
                         },
                         x: {
@@ -424,47 +310,26 @@
                 }
             });
 
-            logDebug('趋势图表渲染完成');
-        }
-
-        async function loadKeywordsChart() {
-            logDebug('开始加载关键词分布图表数据...');
-            
-            try {
-                logDebug('请求 API: /searchlog/api/top-keywords/?days=7&limit=10');
-                const response = await fetch('/searchlog/api/top-keywords/?days=7&limit=10');
-                
-                if (!response.ok) {
-                    throw new Error(`HTTP 错误: ${response.status}`);
-                }
-                
-                const data = await response.json();
-                logDebug('关键词分布数据: ' + JSON.stringify(data.keywords));
-                renderKeywordsChart(data.keywords || []);
-                
-            } catch (error) {
-                logDebug('加载关键词图表数据失败: ' + error.message, 'error');
-                showError('keywords-chart-error', '加载关键词分布失败: ' + error.message);
-            }
+            console.log('趋势图表渲染完成');
         }
 
         function renderKeywordsChart(keywords) {
             const canvas = document.getElementById('keywordsChart');
             if (!canvas) {
-                logDebug('未找到 keywordsChart canvas 元素', 'error');
+                console.error('未找到 keywordsChart canvas 元素');
                 return;
             }
 
             const ctx = canvas.getContext('2d');
             if (!ctx) {
-                logDebug('无法获取 canvas 2D 上下文', 'error');
+                console.error('无法获取 canvas 2D 上下文');
                 return;
             }
             
-            logDebug(`准备渲染关键词分布图表，共 ${keywords.length} 条数据`);
+            console.log(`准备渲染关键词分布图表，共 ${keywords.length} 条数据`);
 
             if (keywords.length === 0) {
-                logDebug('关键词数据为空，显示空图表');
+                console.log('关键词数据为空，显示空图表');
                 keywords = [{ keyword: '暂无数据', search_count: 0 }];
             }
 
@@ -508,9 +373,6 @@
                             beginAtZero: true,
                             ticks: {
                                 stepSize: 1
-                            },
-                            grid: {
-                                color: 'rgba(0,0,0,0.05)'
                             }
                         },
                         x: {
@@ -522,27 +384,107 @@
                 }
             });
 
-            logDebug('关键词分布图表渲染完成');
-            updateLoadingStatus('数据加载完成！');
+            console.log('关键词分布图表渲染完成');
+        }
+
+        async function loadAllData() {
+            console.log('开始加载所有数据...');
+            console.log('Chart.js 版本:', typeof Chart !== 'undefined' ? Chart.version : '未加载');
+            
+            if (typeof Chart === 'undefined') {
+                console.error('Chart.js 未加载，图表将无法显示');
+                updateLoadingStatus('<span class="text-danger">错误：Chart.js 库未加载</span>', true);
+                return;
+            }
+
+            let hasError = false;
+
+            try {
+                console.log('请求 API: /searchlog/api/stats/');
+                const statsResponse = await fetch('/searchlog/api/stats/');
+                
+                if (!statsResponse.ok) {
+                    throw new Error(`统计 API HTTP 错误: ${statsResponse.status} ${statsResponse.statusText}`);
+                }
+                
+                const statsData = await statsResponse.json();
+                console.log('统计 API 响应:', statsData);
+
+                document.getElementById('total-searches').textContent = 
+                    (statsData.total_searches || 0).toLocaleString();
+                document.getElementById('searches-7d').textContent = 
+                    (statsData.searches_7d || 0).toLocaleString();
+                document.getElementById('searches-30d').textContent = 
+                    (statsData.searches_30d || 0).toLocaleString();
+                document.getElementById('unique-keywords').textContent = 
+                    (statsData.unique_keywords || 0).toLocaleString();
+
+                renderTopKeywords(statsData.top_keywords || []);
+                
+            } catch (error) {
+                console.error('加载统计数据失败:', error.message);
+                showError('keywords-error', '加载统计数据失败: ' + error.message);
+                hasError = true;
+            }
+
+            try {
+                console.log('请求 API: /searchlog/api/trend/?days=30');
+                const trendResponse = await fetch('/searchlog/api/trend/?days=30');
+                
+                if (!trendResponse.ok) {
+                    throw new Error(`趋势 API HTTP 错误: ${trendResponse.status}`);
+                }
+                
+                const trendData = await trendResponse.json();
+                console.log('趋势 API 响应:', trendData);
+                renderTrendChart(trendData.trend || []);
+                
+            } catch (error) {
+                console.error('加载趋势数据失败:', error.message);
+                showError('trend-error', '加载趋势数据失败: ' + error.message);
+                hasError = true;
+            }
+
+            try {
+                console.log('请求 API: /searchlog/api/top-keywords/?days=7&limit=10');
+                const keywordsResponse = await fetch('/searchlog/api/top-keywords/?days=7&limit=10');
+                
+                if (!keywordsResponse.ok) {
+                    throw new Error(`关键词 API HTTP 错误: ${keywordsResponse.status}`);
+                }
+                
+                const keywordsData = await keywordsResponse.json();
+                console.log('关键词 API 响应:', keywordsData);
+                renderKeywordsChart(keywordsData.keywords || []);
+                
+            } catch (error) {
+                console.error('加载关键词图表数据失败:', error.message);
+                showError('keywords-chart-error', '加载关键词分布失败: ' + error.message);
+                hasError = true;
+            }
+
+            if (hasError) {
+                updateLoadingStatus('<span class="text-danger">部分数据加载失败，请检查控制台</span>', true);
+            } else {
+                updateLoadingStatus('数据加载完成！');
+                setTimeout(() => {
+                    const statusDiv = document.getElementById('loading-status');
+                    if (statusDiv) {
+                        statusDiv.style.display = 'none';
+                    }
+                }, 3000);
+            }
         }
 
         document.addEventListener('DOMContentLoaded', function() {
-            logDebug('页面 DOM 已加载，开始初始化...');
-            logDebug('当前页面 URL: ' + window.location.href);
+            console.log('页面 DOM 已加载，开始初始化...');
+            console.log('当前页面 URL:', window.location.href);
             
-            Promise.all([
-                loadStats(),
-                loadTrendData(),
-                loadKeywordsChart()
-            ]).then(() => {
-                logDebug('所有数据加载完成');
-            }).catch((error) => {
-                logDebug('数据加载过程中出现错误: ' + error.message, 'error');
-            });
+            loadAllData();
         });
 
         window.onerror = function(message, source, lineno, colno, error) {
-            logDebug(`全局错误: ${message} (${source}:${lineno})`, 'error');
+            console.error(`全局错误: ${message} (${source}:${lineno})`);
             return false;
         };
     </script>
