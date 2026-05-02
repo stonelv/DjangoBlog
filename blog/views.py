@@ -165,6 +165,11 @@ class ArticleDetailView(DetailView):
         context['seo_description'] = description
         context['seo_keywords'] = keywords
         
+        # 添加收藏状态到上下文
+        user = self.request.user
+        context['is_favorited'] = article.is_favorited_by(user)
+        context['favorite_count'] = article.get_favorite_count()
+        
         # 触发文章详情加载钩子，让插件可以添加额外的上下文数据
         from djangoblog.plugin_manage.hook_constants import ARTICLE_DETAIL_LOAD
         hooks.run_action(ARTICLE_DETAIL_LOAD, article=article, context=context, request=self.request)
@@ -490,7 +495,7 @@ class UserFavoritesView(ArticleListView):
 
     def dispatch(self, request, *args, **kwargs):
         if not request.user.is_authenticated:
-            return redirect(f"{reverse('accounts:login')}?next={request.path}")
+            return redirect(f"{reverse('account:login')}?next={request.path}")
         return super().dispatch(request, *args, **kwargs)
 
     def get_queryset_data(self):
@@ -501,7 +506,7 @@ class UserFavoritesView(ArticleListView):
             'author', 'category'
         ).prefetch_related(
             'tags'
-        ).order_by('-favorite__created_at')
+        ).order_by('-favorited_by__created_at').distinct()
 
     def get_queryset_cache_key(self):
         return f'user_favorites_{self.request.user.id}_{self.page_number}'
@@ -532,7 +537,7 @@ class UserProfileView(ArticleListView):
 
     def dispatch(self, request, *args, **kwargs):
         if not request.user.is_authenticated:
-            return redirect(f"{reverse('accounts:login')}?next={request.path}")
+            return redirect(f"{reverse('account:login')}?next={request.path}")
         return super().dispatch(request, *args, **kwargs)
 
     def get_queryset_data(self):

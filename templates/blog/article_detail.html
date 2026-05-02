@@ -59,11 +59,7 @@
                                 </span>
                             {% endif %}
                             <span class="h-3 w-px bg-border/60"></span>
-                            {% with article.is_favorited_by(user) as is_favorited %}
-                            {% with article.get_favorite_count as favorite_count %}
-                                {% include 'blog/tags/favorite_button.html' %}
-                            {% endwith %}
-                            {% endwith %}
+                            {% include 'blog/tags/favorite_button.html' %}
                         </div>
 
                         <div class="mb-6 h-px bg-border/60"></div>
