@@ -13,6 +13,8 @@ from oauth.admin import *
 from oauth.models import *
 from owntracks.admin import *
 from owntracks.models import *
+from searchlog.admin import SearchLogAdmin
+from searchlog.models import SearchLog
 from servermanager.admin import *
 from servermanager.models import *
 
@@ -58,6 +60,8 @@ admin_site.register(OAuthUser, OAuthUserAdmin)
 admin_site.register(OAuthConfig, OAuthConfigAdmin)
 
 admin_site.register(OwnTrackLog, OwnTrackLogsAdmin)
+
+admin_site.register(SearchLog, SearchLogAdmin)
 
 admin_site.register(Site, SiteAdmin)
 

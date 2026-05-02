@@ -61,7 +61,8 @@ INSTALLED_APPS = [
     'servermanager',
     'owntracks',
     'compressor',
-    'djangoblog'
+    'djangoblog',
+    'searchlog'
 ]
 
 MIDDLEWARE = [
