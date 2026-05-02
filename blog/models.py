@@ -63,6 +63,7 @@ class Article(BaseModel):
     """文章"""
     STATUS_CHOICES = (
         ('d', _('Draft')),
+        ('s', _('Scheduled')),
         ('p', _('Published')),
     )
     COMMENT_STATUS = (
@@ -81,7 +82,12 @@ class Article(BaseModel):
         _('status'),
         max_length=1,
         choices=STATUS_CHOICES,
-        default='p')
+        default='d')
+    scheduled_publish_time = models.DateTimeField(
+        _('scheduled publish time'),
+        blank=True,
+        null=True,
+        help_text=_('If set and status is "Scheduled", the article will be published automatically at this time.'))
     comment_status = models.CharField(
         _('comment status'),
         max_length=1,
@@ -126,6 +132,8 @@ class Article(BaseModel):
             models.Index(fields=['author', 'status', 'type'], name='idx_author_status_type'),
             # 优化分类查询：category + status组合索引
             models.Index(fields=['category', 'status'], name='idx_category_status'),
+            # 优化定时发布查询：status + scheduled_publish_time组合索引
+            models.Index(fields=['status', 'scheduled_publish_time'], name='idx_status_scheduled'),
         ]
 
     def get_absolute_url(self):
@@ -143,8 +151,21 @@ class Article(BaseModel):
 
         return names
 
+    def clean(self):
+        if self.status == 's':
+            if not self.scheduled_publish_time:
+                raise ValidationError(_('Scheduled publish time is required when status is "Scheduled".'))
+            if self.scheduled_publish_time <= now():
+                raise ValidationError(_('Scheduled publish time must be in the future.'))
+
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
+
+    def publish(self):
+        self.status = 'p'
+        self.pub_time = now()
+        self.scheduled_publish_time = None
+        self.save(update_fields=['status', 'pub_time', 'scheduled_publish_time'])
 
     def viewed(self):
         self.views += 1

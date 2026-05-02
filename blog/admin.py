@@ -3,6 +3,7 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils.html import format_html
+from django.utils.timezone import now
 from django.utils.translation import gettext_lazy as _
 
 # Register your models here.
@@ -18,11 +19,25 @@ class ArticleForm(forms.ModelForm):
 
 
 def makr_article_publish(modeladmin, request, queryset):
-    queryset.update(status='p')
+    queryset.update(status='p', pub_time=now())
 
 
 def draft_article(modeladmin, request, queryset):
-    queryset.update(status='d')
+    queryset.update(status='d', scheduled_publish_time=None)
+
+
+def schedule_article(modeladmin, request, queryset):
+    from django.contrib import messages
+    count = 0
+    for article in queryset:
+        if article.scheduled_publish_time and article.scheduled_publish_time > now():
+            article.status = 's'
+            article.save(update_fields=['status'])
+            count += 1
+        else:
+            messages.warning(request, f'Article #{article.id} ({article.title}) does not have a valid future scheduled publish time.')
+    if count > 0:
+        modeladmin.message_user(request, f'Successfully scheduled {count} article(s) for publishing.')
 
 
 def close_article_commentstatus(modeladmin, request, queryset):
@@ -35,6 +50,7 @@ def open_article_commentstatus(modeladmin, request, queryset):
 
 makr_article_publish.short_description = _('Publish selected articles')
 draft_article.short_description = _('Draft selected articles')
+schedule_article.short_description = _('Schedule selected articles for publishing')
 close_article_commentstatus.short_description = _('Close article comments')
 open_article_commentstatus.short_description = _('Open article comments')
 
@@ -50,7 +66,8 @@ class ArticlelAdmin(admin.ModelAdmin):
         'link_to_category',
         'creation_time',
         'views',
-        'status',
+        'status_display',
+        'scheduled_publish_time',
         'type',
         'article_order')
     list_display_links = ('id', 'title')
@@ -62,9 +79,45 @@ class ArticlelAdmin(admin.ModelAdmin):
     actions = [
         makr_article_publish,
         draft_article,
+        schedule_article,
         close_article_commentstatus,
         open_article_commentstatus]
     raw_id_fields = ('author', 'category',)
+    fieldsets = (
+        (None, {
+            'fields': ('title', 'body', 'author', 'category', 'tags')
+        }),
+        (_('Publishing Options'), {
+            'fields': ('status', 'scheduled_publish_time', 'pub_time', 'type', 'article_order'),
+            'description': _('Set the publication status. If "Scheduled" is selected, please set a future publish time.')
+        }),
+        (_('Additional Options'), {
+            'fields': ('comment_status', 'show_toc'),
+            'classes': ('collapse',)
+        }),
+    )
+
+    def status_display(self, obj):
+        status_colors = {
+            'd': '#888888',
+            's': '#f0ad4e',
+            'p': '#5cb85c',
+        }
+        status_bg = {
+            'd': '#f8f8f8',
+            's': '#fff3cd',
+            'p': '#d4edda',
+        }
+        color = status_colors.get(obj.status, '#333333')
+        bg_color = status_bg.get(obj.status, '#ffffff')
+        return format_html(
+            '<span style="padding: 2px 8px; border-radius: 3px; background-color: {}; color: {}; font-weight: bold;">{}</span>',
+            bg_color,
+            color,
+            obj.get_status_display()
+        )
+
+    status_display.short_description = _('status')
 
     def link_to_category(self, obj):
         info = (obj.category._meta.app_label, obj.category._meta.model_name)
@@ -80,6 +133,15 @@ class ArticlelAdmin(admin.ModelAdmin):
         return form
 
     def save_model(self, request, obj, form, change):
+        if change:
+            original = Article.objects.get(pk=obj.pk)
+            if original.status != 'p' and obj.status == 'p':
+                obj.pub_time = now()
+        else:
+            if obj.status == 'p':
+                obj.pub_time = now()
+        if obj.status != 's':
+            obj.scheduled_publish_time = None
         super(ArticlelAdmin, self).save_model(request, obj, form, change)
 
     def get_view_on_site_url(self, obj=None):
