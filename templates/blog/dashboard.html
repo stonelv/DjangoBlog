@@ -15,8 +15,6 @@
     
     {% vite_js 'src/main.js' %}
     
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    
     <style>
         .dashboard-card {
             transition: transform 0.2s, box-shadow 0.2s;
@@ -208,153 +206,165 @@
         </div>
     </main>
 
-    <footer class="border-t border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 mt-8">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <p class="text-center text-sm text-gray-500 dark:text-gray-400">
-                {% trans "Powered by DjangoBlog" %}
-            </p>
-        </div>
-    </footer>
-
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-            const textColor = isDark ? '#e2e8f0' : '#374151';
-            const gridColor = isDark ? '#334155' : '#e5e7eb';
-
-            const monthlyLabels = [
-                {% for item in monthly_trend %}
-                    "{{ item.month_name }}"{% if not forloop.last %},{% endif %}
-                {% endfor %}
-            ];
-            const monthlyData = [
-                {% for item in monthly_trend %}
-                    {{ item.count }}{% if not forloop.last %},{% endif %}
-                {% endfor %}
-            ];
-
-            const monthlyCtx = document.getElementById('monthlyTrendChart').getContext('2d');
-            new Chart(monthlyCtx, {
-                type: 'line',
-                data: {
-                    labels: monthlyLabels,
-                    datasets: [{
-                        label: '{% trans "Articles Published" %}',
-                        data: monthlyData,
-                        borderColor: '#8b5cf6',
-                        backgroundColor: 'rgba(139, 92, 246, 0.1)',
-                        fill: true,
-                        tension: 0.4,
-                        pointBackgroundColor: '#8b5cf6',
-                        pointBorderColor: '#fff',
-                        pointBorderWidth: 2,
-                        pointRadius: 4,
-                        pointHoverRadius: 6
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            display: false
-                        },
-                        tooltip: {
-                            backgroundColor: isDark ? '#1e293b' : '#fff',
-                            titleColor: textColor,
-                            bodyColor: textColor,
-                            borderColor: gridColor,
-                            borderWidth: 1,
-                            padding: 12,
-                            displayColors: false
-                        }
-                    },
-                    scales: {
-                        x: {
-                            grid: {
-                                color: gridColor,
-                                drawBorder: false
-                            },
-                            ticks: {
-                                color: textColor
-                            }
-                        },
-                        y: {
-                            beginAtZero: true,
-                            grid: {
-                                color: gridColor,
-                                drawBorder: false
-                            },
-                            ticks: {
-                                color: textColor,
-                                stepSize: 1
-                            }
-                        }
-                    }
+        (function() {
+            function initCharts() {
+                if (typeof Chart === 'undefined') {
+                    setTimeout(initCharts, 100);
+                    return;
                 }
-            });
 
-            const categoryLabels = [
-                {% for item in category_distribution %}
-                    "{{ item.name }}"{% if not forloop.last %},{% endif %}
-                {% endfor %}
-            ];
-            const categoryData = [
-                {% for item in category_distribution %}
-                    {{ item.article_count }}{% if not forloop.last %},{% endif %}
-                {% endfor %}
-            ];
+                const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                const textColor = isDark ? '#e2e8f0' : '#374151';
+                const gridColor = isDark ? '#334155' : '#e5e7eb';
 
-            const colors = [
-                '#8b5cf6',
-                '#3b82f6',
-                '#10b981',
-                '#f59e0b',
-                '#ef4444',
-                '#ec4899',
-                '#06b6d4',
-                '#84cc16',
-                '#f97316',
-                '#6366f1'
-            ];
+                const monthlyLabels = [
+                    {% for item in monthly_trend %}
+                        "{{ item.month_name }}"{% if not forloop.last %},{% endif %}
+                    {% endfor %}
+                ];
+                const monthlyData = [
+                    {% for item in monthly_trend %}
+                        {{ item.count }}{% if not forloop.last %},{% endif %}
+                    {% endfor %}
+                ];
 
-            const categoryCtx = document.getElementById('categoryChart').getContext('2d');
-            new Chart(categoryCtx, {
-                type: 'doughnut',
-                data: {
-                    labels: categoryLabels,
-                    datasets: [{
-                        data: categoryData,
-                        backgroundColor: colors.slice(0, categoryLabels.length),
-                        borderWidth: 0,
-                        hoverOffset: 4
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            position: 'right',
-                            labels: {
-                                color: textColor,
-                                padding: 16,
-                                usePointStyle: true,
-                                pointStyle: 'circle'
-                            }
+                const monthlyCanvas = document.getElementById('monthlyTrendChart');
+                if (monthlyCanvas) {
+                    const monthlyCtx = monthlyCanvas.getContext('2d');
+                    new Chart(monthlyCtx, {
+                        type: 'line',
+                        data: {
+                            labels: monthlyLabels,
+                            datasets: [{
+                                label: '{% trans "Articles Published" %}',
+                                data: monthlyData,
+                                borderColor: '#8b5cf6',
+                                backgroundColor: 'rgba(139, 92, 246, 0.1)',
+                                fill: true,
+                                tension: 0.4,
+                                pointBackgroundColor: '#8b5cf6',
+                                pointBorderColor: '#fff',
+                                pointBorderWidth: 2,
+                                pointRadius: 4,
+                                pointHoverRadius: 6
+                            }]
                         },
-                        tooltip: {
-                            backgroundColor: isDark ? '#1e293b' : '#fff',
-                            titleColor: textColor,
-                            bodyColor: textColor,
-                            borderColor: gridColor,
-                            borderWidth: 1,
-                            padding: 12
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: {
+                                    display: false
+                                },
+                                tooltip: {
+                                    backgroundColor: isDark ? '#1e293b' : '#fff',
+                                    titleColor: textColor,
+                                    bodyColor: textColor,
+                                    borderColor: gridColor,
+                                    borderWidth: 1,
+                                    padding: 12,
+                                    displayColors: false
+                                }
+                            },
+                            scales: {
+                                x: {
+                                    grid: {
+                                        color: gridColor,
+                                        drawBorder: false
+                                    },
+                                    ticks: {
+                                        color: textColor
+                                    }
+                                },
+                                y: {
+                                    beginAtZero: true,
+                                    grid: {
+                                        color: gridColor,
+                                        drawBorder: false
+                                    },
+                                    ticks: {
+                                        color: textColor,
+                                        stepSize: 1
+                                    }
+                                }
+                            }
                         }
-                    }
+                    });
                 }
-            });
-        });
+
+                const categoryLabels = [
+                    {% for item in category_distribution %}
+                        "{{ item.name }}"{% if not forloop.last %},{% endif %}
+                    {% endfor %}
+                ];
+                const categoryData = [
+                    {% for item in category_distribution %}
+                        {{ item.article_count }}{% if not forloop.last %},{% endif %}
+                    {% endfor %}
+                ];
+
+                const colors = [
+                    '#8b5cf6',
+                    '#3b82f6',
+                    '#10b981',
+                    '#f59e0b',
+                    '#ef4444',
+                    '#ec4899',
+                    '#06b6d4',
+                    '#84cc16',
+                    '#f97316',
+                    '#6366f1'
+                ];
+
+                const categoryCanvas = document.getElementById('categoryChart');
+                if (categoryCanvas) {
+                    const categoryCtx = categoryCanvas.getContext('2d');
+                    new Chart(categoryCtx, {
+                        type: 'doughnut',
+                        data: {
+                            labels: categoryLabels,
+                            datasets: [{
+                                data: categoryData,
+                                backgroundColor: colors.slice(0, categoryLabels.length),
+                                borderWidth: 0,
+                                hoverOffset: 4
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: {
+                                legend: {
+                                    position: 'right',
+                                    labels: {
+                                        color: textColor,
+                                        padding: 16,
+                                        usePointStyle: true,
+                                        pointStyle: 'circle'
+                                    }
+                                },
+                                tooltip: {
+                                    backgroundColor: isDark ? '#1e293b' : '#fff',
+                                    titleColor: textColor,
+                                    bodyColor: textColor,
+                                    borderColor: gridColor,
+                                    borderWidth: 1,
+                                    padding: 12
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initCharts);
+            } else {
+                initCharts();
+            }
+        })();
     </script>
 </body>
 </html>
